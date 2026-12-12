@@ -1,0 +1,85 @@
+# PaperIsle Guide · 纸屿向导
+
+![tag:innovationlab](https://img.shields.io/badge/innovationlab-3D8BD3)
+![tag:hackathon](https://img.shields.io/badge/hackathon-5F43F1)
+
+**Find a real, independent place to read, study or think — anywhere in the world, in one message.**
+
+- **Agent name:** PaperIsle Guide · 纸屿向导
+- **Agent address:** `agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s`
+- **Handle:** `@paperisle-guide`
+- **Chat on ASI:One:** https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s
+- **One-line prompt:** "A quiet independent bookshop near Bloomsbury, London"
+
+## Try it
+
+- "A quiet independent bookshop near Bloomsbury, London"
+- "Somewhere free to study with my laptop in Shibuya, Tokyo"
+- "上海静安区能带电脑自习、不用花钱的地方"
+- then: "make it a walk" / 「串成路线」
+
+## The problem
+
+People who want to read, study or work outside home keep hitting the same walls (from Xiaohongshu
+threads with 1,000+ comments, and London café guides):
+
+- **"Is it open, and can I stay?"** Lists are out of date; cafés close early or set time limits.
+- **"Can I use my laptop? Are there plugs?"** Cafés increasingly block sockets, drop wifi or ban
+  laptops — and you only find out after you've bought the drink.
+- **"Is it quiet?"** A pretty café full of people taking photos is no place to read.
+- **"I don't want to pay just to sit."** Young people want free third places; libraries are the
+  obvious one but rarely show up in "cafés near me" searches.
+- **Chains crowd out independents** in every map search.
+
+## What it does
+
+1. **Understands the request** (where, what you'll do there — read / laptop / chat — mood, free or not,
+   language) with the ASI:One LLM. Works in any city Google Maps covers.
+2. **Searches live, real places** with Google Places API (New).
+3. **Filters out chains** in code (Starbucks, Costa, Pret, Luckin, Waterstones, …).
+4. **Shows live facts, not guesses:** open now / closed, today's hours, free entry for libraries and
+   museums, and what real Google reviews say about laptops, plugs, wifi, noise, time limits or
+   no-laptop rules (matched in code from the review text).
+5. **Picks 2-3** with the ASI:One LLM using only those facts, one sentence each on why it fits.
+   Laptop users get libraries and laptop-friendly places first; "free" means no purchase needed.
+6. **"Make it a walk"** orders the picks to avoid back-tracking and adds real walking times
+   (Google Routes API), plus a one-tap Google Maps walking route.
+
+Replies in the user's language (English or Chinese) in a few seconds, with an immediate
+ChatAcknowledgement and a 16 s hard deadline. If a step fails it says so instead of hanging.
+
+## Architecture
+
+```
+ASI:One chat ──Chat Protocol──▶ PaperIsle Guide (Agentverse hosted uAgent)
+                                   ├─ ASI:One LLM (asi1-mini): plan + pick
+                                   ├─ Google Places API (New): live places, hours, reviews
+                                   └─ Google Routes API: walking times
+```
+
+## Run it
+
+**Agentverse (how it is deployed):** create a Blank hosted agent, paste `agent.py`,
+add secrets `GOOGLE_MAPS_API_KEY` and `ASI1_API_KEY`, press Start.
+
+**Locally:**
+```bash
+pip install uagents uagents-core requests
+export GOOGLE_MAPS_API_KEY=...  ASI1_API_KEY=...  AGENT_SEED=<stable secret>
+python agent.py   # mailbox agent; open the Agent Inspector link from the log
+```
+Needs a Google Cloud key with **Places API (New)** and **Routes API** enabled, and an ASI:One API key
+(asi1.ai/developer).
+
+## Honest disclosure
+
+New agent built during Merry Shipmas (12 Dec 2026). The curation idea (independent spaces only,
+no invented facts) comes from my earlier project **PaperIsle / 千城纸屿** (paperisle.org), a web
+guide for Chinese cities. No code from it is reused.
+
+## Changelog
+
+- **v0.2 — 12 Dec 2026:** worldwide; open-now and today's hours; purpose (read / laptop / chat);
+  free-only mode; review signals for plugs, wifi, noise and laptop rules. Driven by user pain points
+  researched on Xiaohongshu and London café guides.
+- **v0.1 — 12 Dec 2026:** London only: live search, curated picks, walking route, English/Chinese.
