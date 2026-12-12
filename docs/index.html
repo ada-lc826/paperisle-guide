@@ -6,48 +6,65 @@
 <title>PaperIsle Guide · 纸屿向导</title>
 <meta name="description" content="An ASI:One agent that finds a real, independent place to read, study or think, anywhere in the world.">
 <style>
-  :root { --ink:#22302b; --paper:#f6f1e7; --card:#fffdf8; --line:#ddd3c0; --green:#2f6b55; --soft:#6b756f; }
+  :root { --bg:#1c1113; --panel:#3a3a3a; --panel2:#444444; --line:#565151; --wine:#8f2a2e; --wine2:#a8383b;
+          --cream:#f4ecd8; --ink:#f1e9dc; --soft:#b9aea3; --dark:#2b2526; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--paper); color:var(--ink);
-         font:17px/1.65 Georgia, "Songti SC", "Noto Serif SC", serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 56px 22px 80px; }
-  .tag { font:600 12px/1 system-ui, sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--green); }
-  h1 { font-size: clamp(34px, 6vw, 54px); line-height:1.12; margin:14px 0 10px; font-weight:600; }
-  h2 { font-size: 24px; margin: 54px 0 14px; font-weight:600; }
-  .lead { font-size: 20px; color:#3d4a45; max-width: 640px; }
-  .cta { display:inline-block; margin:26px 12px 0 0; padding:13px 22px; border-radius:999px; text-decoration:none;
+  body { margin:0; color:var(--ink); background: linear-gradient(180deg, #2a1215 0%, var(--bg) 420px) var(--bg);
+         font:17px/1.7 "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 0 22px 80px; }
+  .hero { background: radial-gradient(circle at 85% 30%, #a23a3d 0, var(--wine) 45%, #6f1f24 100%);
+          border-radius: 0 0 22px 22px; padding: 46px 30px 38px; margin: 0 -22px 8px; position:relative; overflow:hidden; }
+  .seal { position:absolute; right:30px; top:40px; width:64px; height:64px; border-radius:50%; background:var(--cream);
+          color:var(--wine); display:flex; align-items:center; justify-content:center; font-size:28px;
+          box-shadow: 0 0 0 6px rgba(244,236,216,.18); }
+  .tag { font:600 12px/1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#f0cfc4; }
+  h1 { font-size: clamp(32px, 6vw, 50px); line-height:1.2; margin:16px 0 12px; font-weight:600; color:#fff; padding-right:90px; }
+  h2 { font-size: 23px; margin: 52px 0 14px; font-weight:600; }
+  h2 small { display:block; font:600 12px system-ui, sans-serif; letter-spacing:.14em; color:var(--wine2); margin-bottom:4px; }
+  .lead { font-size: 19px; color:#f6e6df; max-width: 620px; margin:0; }
+  .cta { display:inline-block; margin:26px 12px 0 0; padding:12px 22px; border-radius:10px; text-decoration:none;
          font:600 15px system-ui, sans-serif; }
-  .cta.main { background:var(--green); color:#fff; }
-  .cta.alt { border:1px solid var(--green); color:var(--green); }
-  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .cta.main { background:var(--cream); color:var(--wine); }
+  .cta.alt { border:1px solid rgba(244,236,216,.6); color:var(--cream); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
   .card b { display:block; margin-bottom:4px; }
   .card p { margin:0; color:var(--soft); font-size:15.5px; }
-  .chat { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
-  .msg { border-radius:14px; padding:12px 16px; margin:10px 0; font:15.5px/1.6 system-ui, "PingFang SC", sans-serif;
+  .chat { background:var(--cream); color:#2c2422; border-radius:16px; padding:20px; }
+  .msg { border-radius:12px; padding:12px 16px; margin:10px 0; font:15.5px/1.6 system-ui, "PingFang SC", sans-serif;
          white-space:pre-wrap; }
-  .me { background:#e4efe9; margin-left:18%; }
-  .bot { background:#f3eee3; margin-right:8%; }
+  .me { background:var(--wine); color:#fff; margin-left:18%; }
+  .bot { background:#fffaf0; border:1px solid #e3d8c0; margin-right:8%; }
   .note { font:13.5px system-ui, sans-serif; color:var(--soft); margin-top:10px; }
-  ol.flow { padding-left: 20px; } ol.flow li { margin: 8px 0; }
-  code { background:#ece5d6; padding:2px 6px; border-radius:6px; font-size:14px; }
-  ul.try { list-style:none; padding:0; } ul.try li { margin:8px 0; padding:10px 14px; background:var(--card);
-         border:1px solid var(--line); border-radius:10px; font:15.5px system-ui, "PingFang SC", sans-serif; }
+  .chat .note { color:#7b6f66; }
+  ol.flow { list-style:none; padding:0; counter-reset:n; }
+  ol.flow li { counter-increment:n; position:relative; margin:0; padding:0 0 18px 44px; border-left:1px solid var(--line);
+               margin-left:14px; }
+  ol.flow li::before { content:counter(n); position:absolute; left:-14px; top:0; width:28px; height:28px; border-radius:50%;
+               background:var(--wine); color:#fff; font:600 14px/28px system-ui, sans-serif; text-align:center; }
+  ol.flow li:last-child { border-left-color:transparent; }
+  code { background:var(--dark); padding:2px 6px; border-radius:6px; font-size:13.5px; word-break:break-all; }
+  ul.try { list-style:none; padding:0; } ul.try li { margin:8px 0; padding:11px 14px; background:var(--panel);
+         border:1px dashed var(--line); border-radius:10px; font:15.5px system-ui, "PingFang SC", sans-serif; }
   footer { margin-top:60px; padding-top:20px; border-top:1px solid var(--line); color:var(--soft);
-           font:14px/1.6 system-ui, sans-serif; }
-  a { color:var(--green); }
+           font:14px/1.7 system-ui, sans-serif; }
+  a { color:#e58d86; }
 </style>
 </head>
 <body>
 <main>
+  <section class="hero">
+  <div class="seal">屿</div>
   <div class="tag">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
-  <h1>PaperIsle Guide<br>纸屿向导</h1>
+  <h1>在城里，<br>找到一处纸上岛屿</h1>
+  <p class="tag" style="margin:0 0 12px">PaperIsle Guide · 纸屿向导</p>
   <p class="lead">Find a real, independent place to read, study or think — anywhere in the world, in one message.
   It tells you if it's open right now, what real reviews say about plugs and noise, and walks you there.</p>
   <a class="cta main" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Chat with it on ASI:One</a>
   <a class="cta alt" href="https://github.com/ada-lc826/paperisle-guide">Source on GitHub</a>
+  </section>
 
-  <h2>The problem</h2>
+  <h2><small>痛点</small>The problem</h2>
   <div class="grid">
     <div class="card"><b>"Can I bring my laptop? Any plugs?"</b><p>Cafés block sockets, drop wifi or ban laptops. You find out after buying the drink.</p></div>
     <div class="card"><b>"Is it open, can I stay?"</b><p>Recommendation lists go stale. Places close early or set time limits.</p></div>
@@ -56,7 +73,7 @@
   </div>
   <p class="note">From Xiaohongshu threads with 1,000+ comments and London café guides.</p>
 
-  <h2>A real conversation</h2>
+  <h2><small>问向导</small>A real conversation</h2>
   <div class="chat">
     <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
     <div class="msg bot">1. Brunswick Bookshop · ★ 4.6
@@ -78,7 +95,7 @@
     <div class="note">Actual agent output from a test on 12 Dec 2026 (shortened; Maps links removed). Answered in 3.8 s and 0.1 s.</div>
   </div>
 
-  <h2>How it works</h2>
+  <h2><small>怎么做到</small>How it works</h2>
   <ol class="flow">
     <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — ASI:One LLM.</li>
     <li><b>Searches live places</b> worldwide with Google Places, and <b>drops chains in code</b>.</li>
@@ -88,7 +105,7 @@
     <li><b>Literary walks from a book:</b> every link to the book must be quoted from Wikipedia and is checked in code; every place is verified on Google Maps.</li>
   </ol>
 
-  <h2>Try these</h2>
+  <h2><small>试试看</small>Try these</h2>
   <ul class="try">
     <li>Somewhere free to study with my laptop in Shibuya, Tokyo</li>
     <li>上海静安区能带电脑自习的地方</li>
