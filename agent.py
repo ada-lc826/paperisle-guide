@@ -250,7 +250,7 @@ def review_signals(place: dict) -> list[str]:
 
 
 def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
-    out = []
+    out = [] if CARDS_ON else None
     for r in (place.get("reviews") or [])[:limit]:
         t = re.sub(r"\s+", " ", (r.get("text") or {}).get("text", "")).strip()
         if t:
@@ -394,26 +394,49 @@ def order_stops(stops: list[dict]) -> list[dict]:
     return route
 
 
-def format_walk(stops: list[dict], lang: str) -> str:
+def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> str:
     zh = lang == "zh"
     route = order_stops([s for s in stops if s.get("lat") is not None])
     lines = ["按这个顺序走，回头路最少：" if zh else "Here's the walk, ordered to avoid back-tracking:", ""]
+    kids = []
     total = 0
     for i, s in enumerate(route):
         hours = s.get("hours_zh" if zh else "hours_en")
         lines.append(f"{i + 1}. {s['name']} — {s['address']}" + (f"（{hours}）" if zh and hours else
                                                                    f" ({hours})" if hours else ""))
+        kids.append({"type": "heading", "value": f"{i + 1}. {s['name']}", "level": 3})
+        kids.append({"type": "text", "value": " · ".join(x for x in [hours, s.get("address", "")] if x), "style": "muted"})
         if i + 1 < len(route):
             mins = walk_minutes(s, route[i + 1])
             if mins is not None:
                 total += mins
                 lines.append(f"   🚶 步行约 {mins} 分钟" if zh else f"   🚶 about {mins} min walk")
+                kids.append({"type": "badge", "label": f"步行约 {mins} 分钟" if zh else f"{mins} min walk",
+                             "variant": "info"})
     if total:
         lines += ["", f"路上一共走约 {total} 分钟。" if zh else f"About {total} min of walking in total."]
     pts = "/".join(f"{s['lat']},{s['lng']}" for s in route)
-    lines += ["", ("在 Google 地图里打开整条路线：" if zh else "Open the whole walk in Google Maps: ")
-              + f"https://www.google.com/maps/dir/{pts}/data=!4m2!4m1!3e2"]
+    link = f"https://www.google.com/maps/dir/{pts}/data=!4m2!4m1!3e2"
+    lines += ["", ("在 Google 地图里打开整条路线：" if zh else "Open the whole walk in Google Maps: ") + link]
+    if card_out is not None and len(route) >= 2:
+        kids.append({"type": "button", "label": "再来一条惊喜路线" if zh else "Now surprise me", "primary": True,
+                     "action": {"selection": {"action": "pi_surprise"}}})
+        card_out.append(("custom", {"root": {
+            "type": "section", "title": "你的步行路线" if zh else "Your walk",
+            "subtitle": (f"共 {len(route)} 站 · 步行约 {total} 分钟" if zh
+                         else f"{len(route)} stops · about {total} min on foot"), "children": kids}}))
+        # The card carries the stops; the text only needs the map link.
+        return (f"排好了，{len(route)} 站，一共步行约 {total} 分钟。\n\n在 Google 地图里打开：{link}" if zh
+                else f"Here's your walk: {len(route)} stops, about {total} min on foot.\n\nOpen it in Google Maps: {link}")
     return "\n".join(lines)
+
+
+def walk_reply(state: dict, stops: list[dict], lang: str) -> str:
+    out = [] if CARDS_ON else None
+    text = format_walk(stops, lang, out)
+    if out:
+        state["_card"] = out[0]
+    return text
 
 
 # ------------------------------------------------------------------ book walks
@@ -909,7 +932,9 @@ def format_surprise(s: dict, lang: str) -> str:
         lines.append(f"🚉 先到{kind}：{st['name']}" if zh else f"🚉 First get to the {kind}: {st['name']}")
         lines.append(f"   https://www.google.com/maps/search/?api=1&query={st['lat']},{st['lng']}")
         way = compass(st, place, zh)
-        if s.get("mins") is not None:
+        if s.get("mins") is not None and s["mins"] <= 1:
+            lines.append("🚶 目的地就在这一站旁边。" if zh else "🚶 The place is right by this stop.")
+        elif s.get("mins") is not None:
             lines.append(f"🚶 出站后往{way}方向步行约 {s['mins']} 分钟。" if zh
                          else f"🚶 From there it's about a {s['mins']} min walk, heading {way}.")
         else:
@@ -950,6 +975,7 @@ def format_reveal(s: dict, lang: str) -> str:
 # Button taps come back as text: JSON when the user @mentions the agent, prose via the planner.
 # The selection values are unusual tokens so they can be spotted in either form.
 CARD_TOKENS = {"pi_walk": "walk", "pi_arrived": "arrived", "pi_surprise": "surprise"}
+CARDS_ON = os.getenv("PAPERISLE_CARDS", "on") != "off"  # set the secret to "off" for text-only replies
 
 
 def photo_url(ref: str) -> str:
@@ -973,7 +999,7 @@ def add_photos(places: list[dict]) -> None:
 
 
 def place_badges(p: dict, zh: bool) -> list[dict]:
-    out = []
+    out = [] if CARDS_ON else None
     if p.get("rating"):
         out.append({"label": f"★ {p['rating']}", "variant": "info"})
     if p.get("open_now") is True:
@@ -1019,7 +1045,10 @@ def surprise_card(s: dict, lang: str) -> tuple[str, dict]:
         kind = ("地铁/火车站" if st["rail"] else "公交站") if zh else ("station" if st["rail"] else "bus stop")
         kids.append({"type": "heading", "value": (f"先到{kind}：" if zh else f"Get to the {kind}: ") + st["name"], "level": 3})
         way = compass(st, place, zh)
-        if s.get("mins") is not None:
+        if s.get("mins") is not None and s["mins"] <= 1:
+            kids.append({"type": "text", "style": "body",
+                         "value": "目的地就在这一站旁边" if zh else "The place is right by this stop"})
+        elif s.get("mins") is not None:
             kids.append({"type": "text", "style": "body",
                          "value": f"出站后往{way}方向步行约 {s['mins']} 分钟" if zh
                          else f"Then about a {s['mins']} min walk, heading {way}"})
@@ -1051,6 +1080,44 @@ def reveal_card(s: dict, lang: str) -> tuple[str, dict]:
                  "action": {"selection": {"action": "pi_surprise"}}})
     return "custom", {"root": {"type": "section", "title": "打开了" if zh else "Opened",
                                "subtitle": "你的目的地" if zh else "Your destination", "children": kids}}
+
+
+def compact_picks(reply: str, picks: list[dict], plan: dict) -> str:
+    """Short text to go with the carousel: the cards hold the details, the text holds the map links."""
+    zh = plan["lang"] == "zh"
+    lines = [reply or ("给你找了这几处：" if zh else "Here are a few places that fit:"), ""]
+    for i, p in enumerate(picks, 1):
+        lines.append(f"{i}. {p['name']}" + (f"：{p['maps']}" if zh and p.get("maps") else f": {p['maps']}" if p.get("maps") else ""))
+    if plan["purpose"] == "laptop":
+        lines += ["", "带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
+                  else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival."]
+    return "\n".join(lines)
+
+
+def compact_surprise(s: dict, lang: str) -> str:
+    zh = lang == "zh"
+    st = s["station"]
+    lines = [f"{s['city']} 的惊喜路线已经封好，目的地先不告诉你。" if zh
+             else f"Your surprise route in {s['city']} is sealed. I won't tell you where it leads yet."]
+    if st:
+        lines += ["", ("车站位置：" if zh else "Where the stop is: ")
+                  + f"https://www.google.com/maps/search/?api=1&query={st['lat']},{st['lng']}"]
+    lines += ["", "到了就点卡片上的按钮，或回一句「我到了」。（聊天里我看不到你的位置，到没到由你说了算。）" if zh
+              else "When you get there, tap the button on the card or reply \"I'm here\". "
+                   "(I can't see your location in chat, so I'll take your word for it.)"]
+    return "\n".join(lines)
+
+
+def compact_reveal(s: dict, lang: str) -> str:
+    zh = lang == "zh"
+    p, st = s["place"], s["station"]
+    lines = [f"打开了，你的目的地是 {p['name']}。" if zh else f"Opened. Your destination is {p['name']}."]
+    if st:
+        lines += ["", ("从车站走过去：" if zh else "Walk there from the stop: ")
+                  + f"https://www.google.com/maps/dir/{st['lat']},{st['lng']}/{p['lat']},{p['lng']}/data=!4m2!4m1!3e2"]
+    elif p.get("maps"):
+        lines += ["", p["maps"]]
+    return "\n".join(lines)
 
 
 def card_command(text: str, state: dict) -> str:
@@ -1088,7 +1155,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         state["picks"] = [sealed["place"]]
         add_photos([sealed["place"]])
         state["_card"] = reveal_card(sealed, lang)
-        return format_reveal(sealed, lang), state
+        return (compact_reveal if CARDS_ON else format_reveal)(sealed, lang), state
     waiting_city = state.pop("await_surprise", False) and len(text) < 40
     if SURPRISE_WORDS.search(text) or waiting_city:
         city = SURPRISE_WORDS.sub("", text)
@@ -1106,7 +1173,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         state["city"] = city
         state["_card"] = surprise_card(s, lang)
         state["drawn"] = (state.get("drawn") or [])[-9:] + [s["place"]["name"]]
-        return format_surprise(s, lang), state
+        return (compact_surprise if CARDS_ON else format_surprise)(s, lang), state
     # Follow-ups are decided in code, not by the model.
     when = parse_time(text)
     is_departure = DEPART_WORDS.search(text) or len(text) <= (6 if when == "now" else 20)
@@ -1114,7 +1181,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         return build_schedule(route, when, parse_budget(text) or route.get("budget"), lang), state
     if last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
         # "make it a walk" after a book route gives the plain walking order of the same stops.
-        return format_walk(last_picks, lang), state
+        return walk_reply(state, last_picks, lang), state
     if not last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
         return ("我这边还没有你上一次的推荐。先告诉我你在哪、想找什么地方，我挑好后再帮你串成路线。" if lang == "zh"
                 else "I don't have earlier picks for you yet. Tell me where you are and what you're looking for, "
@@ -1139,7 +1206,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         return reply, state
     zh = plan["lang"] == "zh"
     if plan.get("walk") and last_picks:
-        return format_walk(last_picks, plan["lang"]), state
+        return walk_reply(state, last_picks, plan["lang"]), state
     if not plan.get("in_scope", True):
         return (HELP_ZH if zh else HELP_EN), state
     if not plan["location"]:
@@ -1155,7 +1222,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     add_photos(picks)
     state["_card"] = picks_card(picks, plan["lang"])
     state.pop("route", None)  # a new search replaces any earlier book walk
-    return format_picks(reply, picks, plan), state
+    return (compact_picks if CARDS_ON else format_picks)(reply, picks, plan), state
 
 
 # ------------------------------------------------------------------ Chat Protocol
@@ -1204,7 +1271,7 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     ctx.logger.info(f"answered in {time.time() - started:.1f}s: {text[:80]!r}")
     reply += f"\n\n— {AGENT_NAME}"
     content = [TextContent(type="text", text=reply)]
-    if card and os.getenv("PAPERISLE_CARDS", "on") != "off":
+    if card and CARDS_ON:
         # If ASI:One rejects the card it falls back to the text above, so the text stays complete.
         try:
             kind, payload = card

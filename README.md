@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.5.1 — 12 Dec 2026:** cards confirmed in ASI:One and on Agentverse. The walk now has its own card (stops,
+  walking minutes, "Now surprise me"); with a card the text shrinks to one line plus the map links, so nothing is
+  said twice; a surprise stop that is next to the destination says so instead of "0 min walk".
 - **v0.5 — 12 Dec 2026:** **interactive cards** in ASI:One. Picks arrive as a carousel (photo from Google Places,
   rating, open-now badge, review signals) with a "Make it a walk" button; the surprise route is a sealed card with
   an "I'm here, open it" button, and the reveal card shows the place photo with "Draw another". The full text reply
