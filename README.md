@@ -56,7 +56,8 @@ ASI:One chat ──Chat Protocol──▶ PaperIsle Guide (Agentverse hosted uAg
                                    ├─ ASI:One LLM (asi1-mini): plan + pick
                                    ├─ Google Places API (New): live places, hours, reviews
                                    ├─ Google Routes API: walking + public transport times
-                                   └─ Open Library API: book title, author, year
+                                   ├─ Open Library API: book title, author, year
+                                   └─ Wikipedia API: source text every literary link is quoted from
 ```
 
 ## Run it
@@ -81,6 +82,11 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.3.1 — 12 Dec 2026:** testing v0.3 showed the model inventing links between places and books
+  (e.g. putting Clarissa Dalloway in Mayfair). Now **every literary link must be quoted from the book's
+  and author's Wikipedia articles, and code checks the quote is really there** — otherwise the stop is
+  dropped, and if too few remain the agent says so instead of making a route up. Also: a departure time
+  that has just passed means "leave now"; bus vs tube lines are named; totals split walking and transit.
 - **v0.3 — 12 Dec 2026:** **literary walks from any book** — the model proposes places from the book,
   every place is verified on Google Maps (unverifiable ones are dropped), the book is checked against
   Open Library, and an independent bookshop nearby is added as the last stop. **Tell it when you set

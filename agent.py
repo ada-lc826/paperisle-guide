@@ -122,7 +122,8 @@ Task: turn the user's message into a Google Maps search plan. Reply ONLY with JS
  "queries": ["..."],          // 1-2 short English Google Maps queries, e.g. "independent bookshop",
                               //   "specialty coffee shop", "public library"
  "mood": "...",               // short English phrase, e.g. "quiet, can stay long", or ""
- "book": "...",               // title if the user wants a route based on a book, novel or author
+ "author": "...",             // the book's author if "book" is set, else ""
+ "book": "...",               // English title if the user wants a route based on a book, novel or author
                               //   (e.g. "a Sherlock Holmes walk"), else ""
  "lang": "zh"|"en"}           // language the user wrote in"""
 
@@ -260,7 +261,7 @@ def to_candidate(p: dict) -> dict:
     return {
         "name": p.get("displayName", {}).get("text", ""),
         "type": p.get("primaryTypeDisplayName", {}).get("text", ""),
-        "address": p.get("shortFormattedAddress") or p.get("formattedAddress", ""),
+        "address": p.get("formattedAddress") or p.get("shortFormattedAddress", ""),
         "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
         "summary": p.get("editorialSummary", {}).get("text", ""),
         "maps": p.get("googleMapsUri", ""),
@@ -429,15 +430,47 @@ STAY_MIN = {"bookshop": 30, "cafe": 40, "park": 20, "landmark": 20, "museum": 20
 ROUTE_FIELDS = SEARCH_FIELDS + ",places.regularOpeningHours"
 
 BOOK_PROMPT = RULES + """
-Task: the user wants a walk through a city based on a book. Reply ONLY with JSON:
-{"book": "<title as commonly published>", "author": "<author>",
- "city": "<city, country in English: the one the user named, otherwise where the book is mainly set>",
- "stops": [{"name": "<real place>", "query": "<Google Maps search query including the city>",
+Task: design a walk through a real city based on a book, using ONLY the SOURCE text below
+(Wikipedia articles about the book and its author). Do not use your own memory of the book.
+Reply ONLY with JSON:
+{"city": "<city, country in English: the one the user named, otherwise where the book is mainly set>",
+ "stops": [{"name": "<real place that still exists>", "query": "<Google Maps search query including the city>",
             "kind": "bookshop"|"cafe"|"park"|"landmark"|"museum"|"library"|"other",
-            "link": "<one sentence: how this place appears in the book or relates to its author>"}]}
-Give 4-5 stops that still exist today, all in the same city, reachable on foot or by public transport.
-Only include places you are confident are connected to the book or its author. If you do not know
-the book well enough, return "stops": []. Write "link" in the language given as LANG."""
+            "quote": "<3-15 words copied character-for-character from SOURCE that name this place>",
+            "link": "<one sentence in LANG saying how the place relates to the book or author, only what SOURCE says>"}]}
+Up to 5 stops, all in the same city. Every stop MUST be named in SOURCE and its quote must be an exact
+copy from SOURCE. If SOURCE names fewer real places, return fewer; if none, return "stops": []."""
+
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+
+
+def wiki_text(query: str, chars: int) -> tuple[str, str]:
+    """Plain text of the best-matching English Wikipedia article (free, no key)."""
+    try:
+        r = requests.get(WIKI_API, timeout=4, headers={"User-Agent": "PaperIsleGuide/0.3 (hackathon agent)"},
+                         params={"action": "query", "generator": "search", "gsrsearch": query, "gsrlimit": 1,
+                                 "prop": "extracts", "explaintext": 1, "redirects": 1, "format": "json"})
+        pages = (r.json().get("query") or {}).get("pages") or {}
+        for p in pages.values():
+            return p.get("title", ""), (p.get("extract") or "")[:chars]
+    except Exception:
+        pass
+    return "", ""
+
+
+def _norm(s: str) -> str:
+    s = s.lower().replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def grounded(stop: dict, source: str) -> bool:
+    """The quote must really be in the Wikipedia text and must mention the place."""
+    quote = _norm(str(stop.get("quote", "")))
+    if len(quote) < 8 or quote not in source:
+        return False
+    words = [w for w in re.findall(r"[\w']+", _norm(str(stop.get("name", "")))) if len(w) >= 4
+             and w not in ("street", "road", "square", "station", "london", "city")]
+    return not words or any(w in quote for w in words)
 
 
 def book_meta(title: str) -> dict | None:
@@ -480,27 +513,39 @@ def bookshop_near(stop: dict, taken: set) -> dict | None:
     return None
 
 
-def build_book_route(text: str, lang: str, location: str) -> dict | None:
-    user = f"LANG: {lang}\nCITY GIVEN: {location}\nREQUEST: {text}"
+def build_book_route(text: str, lang: str, location: str, title: str, author: str) -> dict | None:
+    # 1. Facts about the book come from Open Library and Wikipedia, fetched in parallel.
+    jobs = [("meta", title), ("wiki", f"{title} {author} novel".strip())]
+    if author:
+        jobs.append(("wiki", author))
+    got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else wiki_text(j[1], 7000 if j[1] != author else 3000),
+               jobs)
+    meta = got[0]
+    if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
+        meta = None  # Open Library found a different book
+    wiki_titles = [t for t, body in got[1:] if body]
+    source = "\n\n".join(f"[{t}]\n{body}" for t, body in got[1:] if body)
+    if not source:
+        return None
+    # 2. The model may only pick places the source names, quoting it.
+    user = f"LANG: {lang}\nCITY GIVEN: {location}\nBOOK: {title}\nAUTHOR: {author}\nREQUEST: {text}\nSOURCE:\n{source}"
     data = extract_json(asi1(BOOK_PROMPT, user, timeout=8)) or {}
-    wanted = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
+    proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
+    src = _norm(source)
+    wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
     if not wanted:
         return None
-    jobs = [("book", str(data.get("book") or ""))] + [("place", str(s["query"])) for s in wanted]
-    results = pmap(lambda j: (book_meta(j[1]) if j[1] else None) if j[0] == "book" else find_place(j[1]), jobs)
-    meta, found = results[0], results[1:]
-    # Trust Open Library only if it found the same book (same author surname).
-    author = str(data.get("author") or "").strip()
-    if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
-        meta = None
+    # 4. Every place must also exist on Google Maps.
+    found = pmap(lambda s: find_place(str(s["query"])), wanted)
     stops = []
-    for s, f in zip(wanted, found):  # keep only places Google could confirm
+    for s, f in zip(wanted, found):
         if f and f["name"] not in [x["name"] for x in stops]:
             f["kind"] = s.get("kind") if s.get("kind") in STAY_MIN else "other"
             f["link"] = str(s.get("link", "")).strip()
             stops.append(f)
     if not stops:
         return None
+    data["book"], data["author"] = title, author
     stops = order_stops(stops)
     shop = bookshop_near(stops[-1], {x["name"] for x in stops})
     title = (meta or {}).get("title") or data.get("book") or ""
@@ -511,7 +556,8 @@ def build_book_route(text: str, lang: str, location: str) -> dict | None:
         stops.append(shop)
     return {"book": title, "author": (meta or {}).get("author") or data.get("author") or "",
             "year": (meta or {}).get("year"), "verified_book": bool(meta), "city": data.get("city") or location,
-            "stops": stops, "dropped": len(wanted) - sum(1 for f in found if f)}
+            "stops": stops, "dropped": len(proposed) - (len(stops) - (1 if shop else 0)),
+            "wiki": wiki_titles}
 
 
 def format_book_route(r: dict, lang: str) -> str:
@@ -533,14 +579,17 @@ def format_book_route(r: dict, lang: str) -> str:
             lines.append(f"   🕒 {hours}")
         lines.append(f"   📍 {s['address']}")
         lines.append("")
-    note = ("地点都已用 Google 地图核实" if zh else "Every place is verified on Google Maps")
+    wiki = "、".join(r.get("wiki") or []) if zh else ", ".join(r.get("wiki") or [])
+    note = (f"每一站和书的关联都出自维基百科条目（{wiki}）原文，代码逐句核对过引文；地点都已用 Google 地图核实"
+            if zh else f"Every link to the book comes from the Wikipedia article(s) ({wiki}), with the quote "
+                       "checked in code; every place is verified on Google Maps")
     if r.get("verified_book"):
-        note += ("，书目信息来自 Open Library" if zh else "; book details from Open Library")
-    note += ("；和书的关联由 AI 总结，细节可能有出入。" if zh
-             else ". How each place links to the book is summarised by AI and may be imperfect.")
+        note += ("；书目信息来自 Open Library。" if zh else "; book details from Open Library.")
+    else:
+        note += "。" if zh else "."
     if r.get("dropped"):
-        note += (f" 另有 {r['dropped']} 处在地图上没能核实，已删掉。" if zh
-                 else f" {r['dropped']} suggested place(s) could not be verified and were left out.")
+        note += (f" 模型另外提的 {r['dropped']} 处在原文或地图上对不上，已删掉。" if zh
+                 else f" {r['dropped']} other suggested place(s) didn't match the source or the map and were left out.")
     lines.append(note)
     lines.append("你几点出发？回一个时间（比如「下午3点」或「现在」），我按最省时、少走路的方式排好每站几点到、待多久，"
                  "并核对到的时候还开不开门。" if zh else
@@ -614,20 +663,35 @@ def route_info(a: dict, b: dict, mode: str, depart: datetime | None = None):
         if depart:
             body["departureTime"] = depart.strftime("%Y-%m-%dT%H:%M:%SZ")
         mask += (",routes.legs.steps.transitDetails.transitLine.nameShort"
-                 ",routes.legs.steps.transitDetails.transitLine.name")
+                 ",routes.legs.steps.transitDetails.transitLine.name"
+                 ",routes.legs.steps.transitDetails.transitLine.vehicle.type")
     try:
         payload = google_post(ROUTES_URL, body, mask)
         mins = round(int(payload["routes"][0]["duration"].rstrip("s")) / 60)
     except Exception:
         return None, []
-    lines = []
+    lines = []  # (line name, vehicle type) e.g. ("Central", "SUBWAY"), ("9", "BUS")
     for leg in payload["routes"][0].get("legs", []):
         for st in leg.get("steps", []):
             tl = (st.get("transitDetails") or {}).get("transitLine") or {}
             name = tl.get("nameShort") or tl.get("name")
-            if name and name not in lines:
-                lines.append(name)
+            if name and name not in [n for n, _ in lines]:
+                lines.append((name, (tl.get("vehicle") or {}).get("type", "")))
     return mins, lines
+
+
+def describe_lines(lines: list, zh: bool) -> tuple[str, str]:
+    """Icon and text for the transit lines of one leg."""
+    parts, icon = [], "🚇"
+    for name, vtype in lines[:2]:
+        if vtype == "BUS":
+            icon = "🚌" if icon == "🚇" and not parts else icon
+            parts.append(f"{name} 路公交" if zh else f"bus {name}")
+        elif vtype in ("SUBWAY", "METRO_RAIL", "TRAM", "LIGHT_RAIL"):
+            parts.append(f"{name} 线" if zh else f"{name} line")
+        else:
+            parts.append(name)
+    return icon, (" → ".join(parts))
 
 
 def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
@@ -635,14 +699,17 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
     stops = r["stops"]
     off = stops[0].get("utc_offset") or 0
     now_local = (datetime.now(timezone.utc) + timedelta(minutes=off)).replace(tzinfo=None)
-    tomorrow = False
+    tomorrow, passed = False, False
+    now_min = now_local.replace(second=0, microsecond=0)
     if when == "now":
-        start = now_local.replace(second=0, microsecond=0)
+        start = now_min
     else:
         start = now_local.replace(hour=when[0], minute=when[1], second=0, microsecond=0)
-        if start < now_local - timedelta(minutes=30):
+        if start < now_local - timedelta(minutes=60):
             start += timedelta(days=1)
             tomorrow = True
+        elif start < now_min:  # asked for a time that has just passed: leave now instead
+            start, passed = now_min, True
     depart_utc = max((start - timedelta(minutes=off)).replace(tzinfo=timezone.utc), datetime.now(timezone.utc))
     pairs = list(zip(stops, stops[1:]))
     legs = pmap(lambda job: route_info(job[0], job[1], job[2], depart_utc if job[2] == "TRANSIT" else None),
@@ -652,7 +719,10 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
     head = ("明天" if tomorrow else "") if zh else ("tomorrow " if tomorrow else "")
     lines = [(f"{head}{start:%H:%M} 出发，行程如下（当地时间）：" if zh
               else f"Leaving {head}at {start:%H:%M} (local time):"), ""]
-    t, walked, skipped = start, 0, 0
+    if passed:
+        lines.insert(0, "你说的时间刚过，就按现在出发来排。" if zh
+                     else "That time has just passed, so this plan leaves now.")
+    t, walked, rode, skipped = start, 0, 0, 0
     for i, s in enumerate(stops):
         if i > 0:
             (w, _), (tr, tl) = walks[i - 1], transits[i - 1]
@@ -661,8 +731,10 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
             if mins is None:
                 mins = 15
             if use_transit:
-                lines.append(f"   🚇 乘 {' / '.join(tl[:2])} 约 {mins} 分钟" if zh
-                             else f"   🚇 {' / '.join(tl[:2])}, about {mins} min")
+                rode += mins
+                icon, desc = describe_lines(tl, zh)
+                lines.append(f"   {icon} 乘 {desc}，约 {mins} 分钟（含步行到站）" if zh
+                             else f"   {icon} {desc}, about {mins} min door to door")
             else:
                 walked += mins
                 lines.append(f"   🚶 步行约 {mins} 分钟" if zh else f"   🚶 walk about {mins} min")
@@ -690,8 +762,9 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
         if s.get("link"):
             lines.append(f"   📖 {s['link']}")
         t += timedelta(minutes=stay)
-    lines += ["", (f"大约 {t:%H:%M} 结束，一共步行约 {walked} 分钟。" if zh
-                   else f"Done around {t:%H:%M}, with about {walked} min of walking.")]
+    lines += ["", (f"大约 {t:%H:%M} 结束。路上步行约 {walked} 分钟" + (f"，乘车约 {rode} 分钟。" if rode else "。")
+                   if zh else f"Done around {t:%H:%M}: about {walked} min walking"
+                   + (f" and {rode} min on public transport." if rode else "."))]
     if skipped:
         lines.append(f"时间只够走到这里，还有 {skipped} 站下次再去。" if zh
                      else f"That's all that fits in your time; {skipped} stop(s) left for another day.")
@@ -719,13 +792,22 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     if last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
         # "make it a walk" after a book route gives the plain walking order of the same stops.
         return format_walk(last_picks, lang), state
-    plan = None if BOOK_HINT.search(text) else make_plan(text)
-    if plan is None or plan.get("book"):
-        r = build_book_route(text, lang, (plan or {}).get("location", ""))
+    if not last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
+        return ("我这边还没有你上一次的推荐。先告诉我你在哪、想找什么地方，我挑好后再帮你串成路线。" if lang == "zh"
+                else "I don't have earlier picks for you yet. Tell me where you are and what you're looking for, "
+                     "and I'll turn the picks into a walk."), state
+    plan = make_plan(text)
+    quoted = re.search(r"《([^》]+)》", text)
+    title = str(plan.get("book") or "").strip() or (quoted.group(1) if quoted else "")
+    if title or BOOK_HINT.search(text):
+        if not title:
+            return ("想按哪本书走？告诉我书名就行。" if lang == "zh" else "Which book would you like to walk through?"), state
+        r = build_book_route(text, lang, plan.get("location", ""), title, str(plan.get("author") or "").strip())
         if not r:
-            return ("这本书我不够熟悉，或者书里的地点没能在地图上核实。换一本书，或者告诉我是哪座城市？" if lang == "zh"
-                    else "I don't know that book well enough, or couldn't verify its places on the map. "
-                         "Try another book, or tell me which city?"), state
+            return ("这本书我没找到足够可靠的地点资料（维基百科原文里对得上、地图上也找得到的地方太少），"
+                    "所以不硬编路线。换一本书试试？" if lang == "zh"
+                    else "I couldn't find enough reliable places for that book (named in its Wikipedia article "
+                         "and findable on the map), so I won't make one up. Try another book?"), state
         r["budget"] = parse_budget(text)
         state["route"], state["picks"] = r, r["stops"]
         reply = format_book_route(r, lang)
@@ -776,6 +858,9 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     store_key = f"state:{sender}"
     try:
         state = json.loads(ctx.storage.get(store_key) or "null") or {}
+        if not state:  # picks saved by v0.2 before the upgrade
+            old = json.loads(ctx.storage.get(f"picks:{sender}") or "null")
+            state = {"picks": old} if old else {}
     except Exception:
         state = {}
     try:
