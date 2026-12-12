@@ -450,17 +450,21 @@ author's life, not the story. If SOURCE names fewer real places, return fewer; i
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 
 
-def wiki_text(query: str, chars: int) -> tuple[str, str]:
-    """Plain text of the best-matching English Wikipedia article (free, no key)."""
-    try:
-        r = requests.get(WIKI_API, timeout=4, headers={"User-Agent": "PaperIsleGuide/0.3 (hackathon agent)"},
-                         params={"action": "query", "generator": "search", "gsrsearch": query, "gsrlimit": 1,
-                                 "prop": "extracts", "explaintext": 1, "redirects": 1, "format": "json"})
-        pages = (r.json().get("query") or {}).get("pages") or {}
-        for p in pages.values():
-            return p.get("title", ""), place_passages(p.get("extract") or "", chars)
-    except Exception:
-        pass
+def wiki_text(query: str, chars: int, exact: str = "") -> tuple[str, str]:
+    """Plain text of an English Wikipedia article (free, no key): the page titled `exact` if it
+    exists, otherwise the best search match for `query`."""
+    base = {"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "format": "json"}
+    tries = ([{"titles": exact}] if exact else []) + [{"generator": "search", "gsrsearch": query, "gsrlimit": 1}]
+    for extra in tries:
+        try:
+            r = requests.get(WIKI_API, timeout=4, headers={"User-Agent": "PaperIsleGuide/0.4 (hackathon agent)"},
+                             params={**base, **extra})
+            for p in ((r.json().get("query") or {}).get("pages") or {}).values():
+                body = p.get("extract") or ""
+                if len(body) > 400 and "may refer to" not in body[:200]:
+                    return p.get("title", ""), place_passages(body, chars)
+        except Exception:
+            pass
     return "", ""
 
 
@@ -522,7 +526,7 @@ def book_meta(title: str) -> dict | None:
         docs = r.json().get("docs") or []
         if docs:
             d = docs[0]
-            return {"title": d.get("title"), "author": (d.get("author_name") or [""])[0],
+            return {"title": re.sub(r"\s*[\[(][^\])]*[\])]\s*$", "", d.get("title") or ""), "author": (d.get("author_name") or [""])[0],
                     "year": d.get("first_publish_year")}
     except Exception:
         pass
@@ -530,12 +534,19 @@ def book_meta(title: str) -> dict | None:
 
 
 def find_place(query: str) -> dict | None:
-    payload = google_post(PLACES_URL, {"textQuery": query, "languageCode": "en", "pageSize": 1},
+    payload = google_post(PLACES_URL, {"textQuery": query, "languageCode": "en", "pageSize": 4},
                           ROUTE_FIELDS) or {}
-    places = payload.get("places") or []
-    if not places or places[0].get("businessStatus") == "CLOSED_PERMANENTLY":
+    places = [p for p in payload.get("places") or [] if p.get("businessStatus") != "CLOSED_PERMANENTLY"]
+    if not places:
         return None
-    c = to_candidate(places[0])
+    # A street or square must not resolve to its tube station or to a company registered there.
+    wants_station = bool(re.search(r"station|platform", query, re.I))
+    stations = {"subway_station", "train_station", "transit_station", "bus_station", "bus_stop"}
+    clean = [p for p in places if wants_station or not (
+        set(p.get("types") or []) & stations
+        or re.search(r"\b(ltd|llp|limited)\b",
+                     p.get("formattedAddress", "") + " " + p.get("displayName", {}).get("text", ""), re.I))]
+    c = to_candidate((clean or places)[0])
     return c if c["name"] and c["lat"] is not None else None
 
 
@@ -559,11 +570,11 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
         title = english_title(title)
     if is_chinese(author):
         author = ""
-    jobs = [("meta", title), ("wiki", f"{title} {author}".strip())]
+    jobs = [("meta", title), ("book", f"{title} {author}".strip())]
     if author:
         jobs.append(("wiki", author))
-    got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else wiki_text(j[1], 7000 if j[1] != author else 1800),
-               jobs)
+    got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else
+               (wiki_text(j[1], 7000, exact=title) if j[0] == "book" else wiki_text(j[1], 1800)), jobs)
     meta = got[0]
     if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
         meta = None  # Open Library found a different book
@@ -858,15 +869,16 @@ def nearest_station(place: dict) -> dict | None:
     return (rail or [s for s in found if s["name"]] or [None])[0]
 
 
-def build_surprise(location: str, lang: str) -> dict | None:
-    cands = search_places({"queries": ["independent bookshop", "independent coffee shop"],
+def build_surprise(location: str, lang: str, exclude: list | None = None) -> dict | None:
+    cands = search_places({"queries": ["independent bookshop", "second-hand bookshop", "independent coffee shop"],
                            "location": location, "free": False})
     good = [c for c in cands if c.get("lat") is not None and c.get("open_now") is not False
             and (c.get("rating") or 0) >= 4.2]
     pool = [c for c in good if c.get("open_now")] or good or [c for c in cands if c.get("lat") is not None]
     if not pool:
         return None
-    place = random.choice(pool[:8])
+    fresh = [c for c in pool if c["name"] not in (exclude or [])]  # never the same place twice in a row
+    place = random.choice(fresh or pool)
     station = nearest_station(place)
     mins = walk_minutes(station, place) if station else None
     facts = (f"type: {place['type']}; rating: {place.get('rating')}; summary: {place.get('summary')}; "
@@ -957,11 +969,12 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
             state["await_surprise"] = True
             return ("想在哪座城市拆惊喜？告诉我城市（最好带上街区）。" if lang == "zh"
                     else "Which city should the surprise be in? Tell me the city (a neighbourhood helps)."), state
-        s = build_surprise(city, lang)
+        s = build_surprise(city, lang, state.get("drawn"))
         if not s:
             return ("这座城市我暂时没抽到合适的独立空间，换个城市或街区试试？" if lang == "zh"
                     else "I couldn't draw a fitting independent place there. Try another city or area?"), state
         state["surprise"] = s
+        state["drawn"] = (state.get("drawn") or [])[-9:] + [s["place"]["name"]]
         return format_surprise(s, lang), state
     # Follow-ups are decided in code, not by the model.
     when = parse_time(text)

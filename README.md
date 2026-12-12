@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.4.2 — 12 Dec 2026:** from the v0.4.1 test run: the book's own Wikipedia page is looked up by exact
+  title before falling back to search (a Holmes walk had quoted the Mycroft Holmes article); a street no
+  longer resolves to its tube station; the surprise route never draws the same place twice in a row.
+
 - **v0.4.1 — 12 Dec 2026:** testing showed book walks drifting to the author's biography and refusing Chinese
   titles. Now the Wikipedia source keeps the paragraphs that name places (plot locations first), the
   model must prefer places from the story, and Chinese titles are mapped to English via Wikipedia links.
