@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.5 — 12 Dec 2026:** **interactive cards** in ASI:One. Picks arrive as a carousel (photo from Google Places,
+  rating, open-now badge, review signals) with a "Make it a walk" button; the surprise route is a sealed card with
+  an "I'm here, open it" button, and the reveal card shows the place photo with "Draw another". The full text reply
+  is still sent, so nothing is lost if a card is rejected. Set secret `PAPERISLE_CARDS=off` to send text only.
 - **v0.4.2 — 12 Dec 2026:** from the v0.4.1 test run: the book's own Wikipedia page is looked up by exact
   title before falling back to search (a Holmes walk had quoted the Mycroft Holmes article); a street no
   longer resolves to its tube station; the surprise route never draws the same place twice in a row.

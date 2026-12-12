@@ -33,6 +33,7 @@ from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
     ChatMessage,
     EndSessionContent,
+    MetadataContent,
     TextContent,
     chat_protocol_spec,
 )
@@ -53,7 +54,7 @@ SEARCH_FIELDS = ",".join([
     "places.location", "places.types", "places.primaryTypeDisplayName", "places.rating",
     "places.userRatingCount", "places.businessStatus", "places.googleMapsUri", "places.editorialSummary",
     "places.currentOpeningHours", "places.utcOffsetMinutes", "places.priceLevel", "places.restroom",
-    "places.reviews",
+    "places.reviews", "places.photos",
 ])
 
 CHAINS = re.compile(
@@ -277,6 +278,7 @@ def to_candidate(p: dict) -> dict:
         "snippets": review_snippets(p),
         "periods": (p.get("regularOpeningHours") or {}).get("periods"),
         "utc_offset": p.get("utcOffsetMinutes"),
+        "photo_ref": ((p.get("photos") or [{}])[0]).get("name", ""),
     }
 
 
@@ -944,6 +946,127 @@ def format_reveal(s: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ cards (ASI:One interactive cards)
+# Button taps come back as text: JSON when the user @mentions the agent, prose via the planner.
+# The selection values are unusual tokens so they can be spotted in either form.
+CARD_TOKENS = {"pi_walk": "walk", "pi_arrived": "arrived", "pi_surprise": "surprise"}
+
+
+def photo_url(ref: str) -> str:
+    """Resolve a Places photo to a plain image URL (no API key in it)."""
+    key = os.getenv("GOOGLE_MAPS_API_KEY")
+    if not ref or not key:
+        return ""
+    try:
+        r = requests.get(f"https://places.googleapis.com/v1/{ref}/media", timeout=3,
+                         params={"maxWidthPx": 800, "skipHttpRedirect": "true"},
+                         headers={"X-Goog-Api-Key": key})
+        return r.json().get("photoUri", "") if r.status_code == 200 else ""
+    except Exception:
+        return ""
+
+
+def add_photos(places: list[dict]) -> None:
+    need = [p for p in places if p.get("photo_ref") and not p.get("photo")]
+    for p, url in zip(need, pmap(photo_url, [p["photo_ref"] for p in need])):
+        p["photo"] = url
+
+
+def place_badges(p: dict, zh: bool) -> list[dict]:
+    out = []
+    if p.get("rating"):
+        out.append({"label": f"★ {p['rating']}", "variant": "info"})
+    if p.get("open_now") is True:
+        out.append({"label": "营业中" if zh else "Open now", "variant": "success"})
+    elif p.get("open_now") is False:
+        out.append({"label": "已关门" if zh else "Closed now", "variant": "warning"})
+    if p.get("free_entry"):
+        out.append({"label": "免费进入" if zh else "Free entry", "variant": "success"})
+    return out
+
+
+def picks_card(picks: list[dict], lang: str) -> tuple[str, dict]:
+    zh = lang == "zh"
+    items = []
+    for i, p in enumerate(picks):
+        said = [REVIEW_SIGNALS[s][2 if zh else 1] for s in p.get("signals", [])]
+        hours = p.get("hours_zh" if zh else "hours_en") or ""
+        item = {"id": f"p{i + 1}", "title": p["name"], "subtitle": p.get("why") or p.get("type") or "",
+                "badges": place_badges(p, zh),
+                "secondary_text": " · ".join(x for x in [
+                    hours, (("评论提到：" if zh else "Reviews mention: ") + ("、" if zh else ", ").join(said)) if said else "",
+                    p.get("address", "")] if x),
+                "primary_cta": {"label": "串成路线" if zh else "Make it a walk",
+                                "selection": {"action": "pi_walk"}}}
+        if p.get("photo"):
+            item["image"] = p["photo"]
+        items.append(item)
+    return "carousel", {"title": "纸屿推荐" if zh else "PaperIsle picks",
+                        "subtitle": "真实地点 · Google 实时数据" if zh else "Real places · live Google data",
+                        "items": items}
+
+
+def surprise_card(s: dict, lang: str) -> tuple[str, dict]:
+    zh = lang == "zh"
+    st, place = s["station"], s["place"]
+    kids = [{"type": "badge", "label": "未拆封" if zh else "Sealed", "variant": "warning"},
+            {"type": "text", "value": s["teaser"], "style": "emphasis"}]
+    hours = place.get("hours_zh" if zh else "hours_en")
+    if hours:
+        kids.append({"type": "text", "value": hours, "style": "muted"})
+    kids.append({"type": "divider"})
+    if st:
+        kind = ("地铁/火车站" if st["rail"] else "公交站") if zh else ("station" if st["rail"] else "bus stop")
+        kids.append({"type": "heading", "value": (f"先到{kind}：" if zh else f"Get to the {kind}: ") + st["name"], "level": 3})
+        way = compass(st, place, zh)
+        if s.get("mins") is not None:
+            kids.append({"type": "text", "style": "body",
+                         "value": f"出站后往{way}方向步行约 {s['mins']} 分钟" if zh
+                         else f"Then about a {s['mins']} min walk, heading {way}"})
+    kids.append({"type": "button", "label": "我到了，打开" if zh else "I'm here, open it", "primary": True,
+                 "action": {"selection": {"action": "pi_arrived"}}})
+    return "custom", {"root": {"type": "section",
+                               "title": f"惊喜路线 · {s['city']}" if zh else f"Surprise route · {s['city']}",
+                               "subtitle": "目的地到了才揭晓" if zh else "The destination is revealed on arrival",
+                               "children": kids}}
+
+
+def reveal_card(s: dict, lang: str) -> tuple[str, dict]:
+    zh = lang == "zh"
+    p = s["place"]
+    kids = []
+    if p.get("photo"):
+        kids.append({"type": "image", "src": p["photo"], "alt": p["name"], "aspect_ratio": "16:9"})
+    kids.append({"type": "heading", "value": p["name"], "level": 2})
+    badges = [dict(b, type="badge") for b in place_badges(p, zh)]
+    if badges:
+        kids.append({"type": "group", "direction": "row", "gap": 8, "children": badges})
+    hours = p.get("hours_zh" if zh else "hours_en")
+    if hours:
+        kids.append({"type": "text", "value": hours, "style": "body"})
+    if p.get("summary"):
+        kids.append({"type": "text", "value": p["summary"], "style": "body"})
+    kids.append({"type": "text", "value": p.get("address", ""), "style": "muted"})
+    kids.append({"type": "button", "label": "再抽一次" if zh else "Draw another", "primary": True,
+                 "action": {"selection": {"action": "pi_surprise"}}})
+    return "custom", {"root": {"type": "section", "title": "打开了" if zh else "Opened",
+                               "subtitle": "你的目的地" if zh else "Your destination", "children": kids}}
+
+
+def card_command(text: str, state: dict) -> str:
+    """Turn a card button tap into the plain command the pipeline already understands."""
+    hit = next((v for k, v in CARD_TOKENS.items() if k in text), None)
+    if not hit:
+        return text
+    zh = state.get("lang") == "zh"
+    if hit == "walk":
+        return "串成路线" if zh else "make it a walk"
+    if hit == "arrived":
+        return "我到了" if zh else "I'm here"
+    city = state.get("city") or ""
+    return f"惊喜路线 {city}".strip() if zh else f"surprise route {city}".strip()
+
+
 # ------------------------------------------------------------------ pipeline
 WALK_WORDS = re.compile(r"make (it|them|this) (a|into a) (walk|route)|(walk|route) (it|them)|plan (a|the) (walk|route)"
                         r"|^\W*(walk|route|itinerary)\W*$|串|连成|排.{0,4}路线|怎么走|^\W*路线\W*$", re.I)
@@ -952,13 +1075,19 @@ DEPART_WORDS = re.compile(r"出发|走起|leave|leaving|start|set off|depart|\bg
 
 def handle(text: str, state: dict | None) -> tuple[str, dict]:
     state = dict(state or {})
-    lang = "zh" if is_chinese(text) else "en"
+    state.pop("_card", None)
+    tapped = any(k in text for k in CARD_TOKENS)
+    text = card_command(text, state)
+    lang = state.get("lang", "en") if tapped else ("zh" if is_chinese(text) else "en")
+    state["lang"] = lang
     last_picks, route = state.get("picks"), state.get("route")
     # Surprise route: sealed destination, revealed when the user says they have arrived.
     sealed = state.get("surprise")
     if sealed and ARRIVED_WORDS.search(text) and len(text) < 30 and not SURPRISE_WORDS.search(text):
         state.pop("surprise")
         state["picks"] = [sealed["place"]]
+        add_photos([sealed["place"]])
+        state["_card"] = reveal_card(sealed, lang)
         return format_reveal(sealed, lang), state
     waiting_city = state.pop("await_surprise", False) and len(text) < 40
     if SURPRISE_WORDS.search(text) or waiting_city:
@@ -974,6 +1103,8 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
             return ("这座城市我暂时没抽到合适的独立空间，换个城市或街区试试？" if lang == "zh"
                     else "I couldn't draw a fitting independent place there. Try another city or area?"), state
         state["surprise"] = s
+        state["city"] = city
+        state["_card"] = surprise_card(s, lang)
         state["drawn"] = (state.get("drawn") or [])[-9:] + [s["place"]["name"]]
         return format_surprise(s, lang), state
     # Follow-ups are decided in code, not by the model.
@@ -1020,6 +1151,9 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         return msg, state
     reply, picks = pick(text, plan, cands)
     state["picks"] = picks
+    state["city"], state["lang"] = plan["location"], plan["lang"]
+    add_photos(picks)
+    state["_card"] = picks_card(picks, plan["lang"])
     state.pop("route", None)  # a new search replaces any earlier book walk
     return format_picks(reply, picks, plan), state
 
@@ -1055,8 +1189,10 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
             state = {"picks": old} if old else {}
     except Exception:
         state = {}
+    card = None
     try:
         reply, state = await asyncio.wait_for(run_blocking(handle, text, state), timeout=DEADLINE_S)
+        card = state.pop("_card", None)
         ctx.storage.set(store_key, json.dumps(state, default=str))
     except asyncio.TimeoutError:
         reply = ("查询有点慢，请再发一次试试。" if is_chinese(text)
@@ -1067,9 +1203,20 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
                  else "Something went wrong on my side. Please try again in a moment.")
     ctx.logger.info(f"answered in {time.time() - started:.1f}s: {text[:80]!r}")
     reply += f"\n\n— {AGENT_NAME}"
-    await ctx.send(sender, ChatMessage(
-        timestamp=datetime.now(timezone.utc), msg_id=uuid4(),
-        content=[TextContent(type="text", text=reply), EndSessionContent(type="end-session")]))
+    content = [TextContent(type="text", text=reply)]
+    if card and os.getenv("PAPERISLE_CARDS", "on") != "off":
+        # If ASI:One rejects the card it falls back to the text above, so the text stays complete.
+        try:
+            kind, payload = card
+            content.append(MetadataContent(type="metadata", metadata={
+                "card_protocol_version": "1", "requires_card_interaction": "true",
+                "card_kind": kind, "card_payload": json.dumps(payload, ensure_ascii=False)}))
+        except Exception as e:
+            ctx.logger.error(f"card error: {e!r}")
+            content.append(EndSessionContent(type="end-session"))
+    else:
+        content.append(EndSessionContent(type="end-session"))
+    await ctx.send(sender, ChatMessage(timestamp=datetime.now(timezone.utc), msg_id=uuid4(), content=content))
 
 
 @chat_proto.on_message(ChatAcknowledgement)
