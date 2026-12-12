@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PaperIsle Guide · 纸屿向导</title>
+<title>PaperIsle Guide</title>
 <meta name="description" content="An ASI:One agent that finds a real, independent place to read, study or think, anywhere in the world.">
 <style>
   :root { --bg:#1c1113; --panel:#3a3a3a; --panel2:#444444; --line:#565151; --wine:#8f2a2e; --wine2:#a8383b;
           --cream:#f4ecd8; --ink:#f1e9dc; --soft:#b9aea3; --dark:#2b2526; }
   * { box-sizing: border-box; }
   body { margin:0; color:var(--ink); background: linear-gradient(180deg, #2a1215 0%, var(--bg) 420px) var(--bg);
-         font:17px/1.7 "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif; }
+         font:17px/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; }
   main { max-width: 860px; margin: 0 auto; padding: 0 22px 80px; }
   .hero { background: radial-gradient(circle at 85% 30%, #a23a3d 0, var(--wine) 45%, #6f1f24 100%);
           border-radius: 0 0 22px 22px; padding: 46px 30px 38px; margin: 0 -22px 8px; position:relative; overflow:hidden; }
@@ -54,17 +54,17 @@
 <body>
 <main>
   <section class="hero">
-  <div class="seal">屿</div>
+  <div class="seal">P</div>
   <div class="tag">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
-  <h1>在城里，<br>找到一处纸上岛屿</h1>
-  <p class="tag" style="margin:0 0 12px">PaperIsle Guide · 纸屿向导</p>
+  <h1>In the city,<br>find an island of paper</h1>
+  <p class="tag" style="margin:0 0 12px">PaperIsle Guide</p>
   <p class="lead">Find a real, independent place to read, study or think — anywhere in the world, in one message.
   It tells you if it's open right now, what real reviews say about plugs and noise, and walks you there.</p>
   <a class="cta main" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Chat with it on ASI:One</a>
   <a class="cta alt" href="https://github.com/ada-lc826/paperisle-guide">Source on GitHub</a>
   </section>
 
-  <h2><small>痛点</small>The problem</h2>
+  <h2><small>Pain points</small>The problem</h2>
   <div class="grid">
     <div class="card"><b>"Can I bring my laptop? Any plugs?"</b><p>Cafés block sockets, drop wifi or ban laptops. You find out after buying the drink.</p></div>
     <div class="card"><b>"Is it open, can I stay?"</b><p>Recommendation lists go stale. Places close early or set time limits.</p></div>
@@ -73,7 +73,7 @@
   </div>
   <p class="note">From Xiaohongshu threads with 1,000+ comments and London café guides.</p>
 
-  <h2><small>问向导</small>A real conversation</h2>
+  <h2><small>Ask the guide</small>A real conversation</h2>
   <div class="chat">
     <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
     <div class="msg bot">1. Brunswick Bookshop · ★ 4.6
@@ -86,16 +86,16 @@
    🕒 Open now · today 11:00 AM – 7:00 PM
    💬 Reviews mention: laptop / plugs / wifi, quiet
    📍 82 Marchmont St, London</div>
-    <div class="msg me">串成路线</div>
-    <div class="msg bot">按这个顺序走，回头路最少：
+    <div class="msg me">make it a walk</div>
+    <div class="msg bot">Here's the walk, ordered to avoid back-tracking:
 1. Brunswick Bookshop
-   🚶 步行约 4 分钟
+   🚶 about 4 min walk
 2. Judd Books
-路上一共走约 4 分钟。</div>
+About 4 min of walking in total.</div>
     <div class="note">Actual agent output from a test on 12 Dec 2026 (shortened; Maps links removed). Answered in 3.8 s and 0.1 s.</div>
   </div>
 
-  <h2><small>怎么做到</small>How it works</h2>
+  <h2><small>Under the hood</small>How it works</h2>
   <ol class="flow">
     <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — ASI:One LLM.</li>
     <li><b>Searches live places</b> worldwide with Google Places, and <b>drops chains in code</b>.</li>
@@ -105,10 +105,10 @@
     <li><b>Literary walks from a book:</b> every link to the book must be quoted from Wikipedia and is checked in code; every place is verified on Google Maps.</li>
   </ol>
 
-  <h2><small>试试看</small>Try these</h2>
+  <h2><small>Prompts</small>Try these</h2>
   <ul class="try">
     <li>Somewhere free to study with my laptop in Shibuya, Tokyo</li>
-    <li>上海静安区能带电脑自习的地方</li>
+    <li>Surprise route in London → then: I'm here</li>
     <li>I have 2 hours in the Marais, Paris — a bookshop then a café</li>
     <li>A Mrs Dalloway walk in London → then: 3pm</li>
   </ul>
@@ -116,7 +116,7 @@
   <footer>
     Agent address: <code>agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s</code> · handle <code>@paperisle-guide</code><br>
     Built 12 Dec 2026 at Merry Shipmas London on Fetch.ai uAgents, Agentverse and ASI:One.
-    The curation idea comes from my earlier project <a href="https://paperisle.org">PaperIsle / 千城纸屿</a>; the agent code is new.
+    The curation idea comes from my earlier project <a href="https://paperisle.org">PaperIsle</a>; the agent code is new.
     This page is only a showcase: the whole experience runs inside ASI:One chat.
   </footer>
 </main>
