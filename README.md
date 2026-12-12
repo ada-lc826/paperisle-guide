@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.4.1 — 12 Dec 2026:** testing showed book walks drifting to the author's biography and refusing Chinese
+  titles. Now the Wikipedia source keeps the paragraphs that name places (plot locations first), the
+  model must prefer places from the story, and Chinese titles are mapped to English via Wikipedia links.
+
 - **v0.4 — 12 Dec 2026:** **surprise route** (from PaperIsle's daily blind box): name a city and the agent seals a
   random independent place that is open now, tells you only the nearest metro/bus stop (live Google data),
   the walking time and direction from it, and a teaser. Say "I'm here" / 「打开」 and it reveals the place.

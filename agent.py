@@ -442,7 +442,10 @@ Reply ONLY with JSON:
             "quote": "<3-15 words copied character-for-character from SOURCE that name this place>",
             "link": "<one sentence in LANG saying how the place relates to the book or author, only what SOURCE says>"}]}
 Up to 5 stops, all in the same city. Every stop MUST be named in SOURCE and its quote must be an exact
-copy from SOURCE. If SOURCE names fewer real places, return fewer; if none, return "stops": []."""
+copy from SOURCE. Choose specific places (a street, park, square, building), not whole districts.
+First take places from the BOOK ARTICLE where the story itself happens. Use places from the AUTHOR
+ARTICLE only if the book article gives fewer than 3, and then say in "link" that it is about the
+author's life, not the story. If SOURCE names fewer real places, return fewer; if none, return "stops": []."""
 
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 
@@ -455,10 +458,44 @@ def wiki_text(query: str, chars: int) -> tuple[str, str]:
                                  "prop": "extracts", "explaintext": 1, "redirects": 1, "format": "json"})
         pages = (r.json().get("query") or {}).get("pages") or {}
         for p in pages.values():
-            return p.get("title", ""), (p.get("extract") or "")[:chars]
+            return p.get("title", ""), place_passages(p.get("extract") or "", chars)
     except Exception:
         pass
     return "", ""
+
+
+PLACE_CUE = re.compile(r"\b(Street|Square|Park|Road|Bridge|Station|Abbey|Gardens?|Lane|Avenue|Cathedral|Church|Museum|"
+                       r"Hotel|Caf[eé]|Market|Palace|Tower|Hill|Quay|Embankment|Circus|Boulevard|Rue|Place|Plaza|"
+                       r"Temple|Library|Theatre|Cemetery|Harbou?r|Pier|District|Quarter)\b")
+
+
+def place_passages(extract: str, chars: int) -> str:
+    """The article's opening plus the paragraphs that name places, so plot locations are not cut off."""
+    paras = [p.strip() for p in extract.split("\n") if len(p.strip()) > 40]
+    out, used = [], 0
+    for i, p in enumerate(paras):
+        if i < 2 or PLACE_CUE.search(p):
+            p = p[:1500]
+            if used + len(p) > chars:
+                break
+            out.append(p)
+            used += len(p)
+    return "\n".join(out)
+
+
+def english_title(title: str) -> str:
+    """A Chinese book title -> its English Wikipedia title, via zh.wikipedia language links."""
+    try:
+        r = requests.get("https://zh.wikipedia.org/w/api.php", timeout=3,
+                         headers={"User-Agent": "PaperIsleGuide/0.4 (hackathon agent)"},
+                         params={"action": "query", "generator": "search", "gsrsearch": title, "gsrlimit": 1,
+                                 "prop": "langlinks", "lllang": "en", "redirects": 1, "format": "json"})
+        for p in ((r.json().get("query") or {}).get("pages") or {}).values():
+            for ll in p.get("langlinks") or []:
+                return ll.get("*") or title
+    except Exception:
+        pass
+    return title
 
 
 def _norm(s: str) -> str:
@@ -518,16 +555,21 @@ def bookshop_near(stop: dict, taken: set) -> dict | None:
 
 def build_book_route(text: str, lang: str, location: str, title: str, author: str) -> dict | None:
     # 1. Facts about the book come from Open Library and Wikipedia, fetched in parallel.
-    jobs = [("meta", title), ("wiki", f"{title} {author} novel".strip())]
+    if is_chinese(title):
+        title = english_title(title)
+    if is_chinese(author):
+        author = ""
+    jobs = [("meta", title), ("wiki", f"{title} {author}".strip())]
     if author:
         jobs.append(("wiki", author))
-    got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else wiki_text(j[1], 7000 if j[1] != author else 3000),
+    got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else wiki_text(j[1], 7000 if j[1] != author else 1800),
                jobs)
     meta = got[0]
     if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
         meta = None  # Open Library found a different book
     wiki_titles = [t for t, body in got[1:] if body]
-    source = "\n\n".join(f"[{t}]\n{body}" for t, body in got[1:] if body)
+    labels = ["BOOK ARTICLE", "AUTHOR ARTICLE"]
+    source = "\n\n".join(f"[{labels[min(i, 1)]}: {t}]\n{body}" for i, (t, body) in enumerate(got[1:]) if body)
     if not source:
         return None
     # 2. The model may only pick places the source names, quoting it.
