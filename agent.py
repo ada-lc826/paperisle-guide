@@ -74,7 +74,10 @@ REVIEW_SIGNALS = {
     "noisy": (r"\bnoisy\b|\bloud\b|crowded|busy|packed|吵|人多", "busy or loud at times", "有时人多或吵"),
     "no_laptop": (r"no laptops?|laptops? (are )?not allowed|laptop[- ]free|不让用电脑|禁止.*电脑",
                   "a no-laptop rule", "不让用电脑"),
-    "time_limit": (r"time limit|(\d|one|two) ?hours? (max|limit)|限时|限制.*小时", "a time limit", "限时"),
+    "time_limit": (r"time limit|(\d|one|two) ?hours? (max|limit)|(\d+|ninety) ?min(ute)?s? (max|limit)|限时|限制.*小时|低消",
+                   "a time limit", "限时"),
+    "group": (r"groups?\b|big table|large table|long table|communal table|with (my )?friends|study together|"
+              r"meeting room|group study|小组|大桌|长桌|多人|朋友.{0,6}(一起|聚)|讨论", "good for groups / big tables", "适合多人或有大桌"),
 }
 
 HELP_EN = (
@@ -126,6 +129,7 @@ Task: turn the user's message into a Google Maps search plan. Reply ONLY with JS
  "queries": ["..."],          // 1-2 short English Google Maps queries, e.g. "independent bookshop",
                               //   "specialty coffee shop", "public library"
  "mood": "...",               // short English phrase, e.g. "quiet, can stay long", or ""
+ "group": true|false,         // true if the user is going with other people (friends, classmates, a study group)
  "author": "...",             // the book's author if "book" is set, else ""
  "book": "...",               // English title if the user wants a route based on a book, novel or author
                               //   (e.g. "a Sherlock Holmes walk"), else ""
@@ -137,6 +141,9 @@ Task: from the numbered candidate list, pick 2-3 places (only 1 if nothing else 
 PURPOSE tells you what the user will do there: for "laptop" prefer libraries and places whose reviews
 mention laptops, plugs or wifi, and avoid places whose reviews mention a no-laptop rule; for "read"
 prefer quiet places; for "chat" quietness matters less.
+If GROUP is true the user is going with other people: prefer places with room to sit together (reviews that
+mention groups or big tables, libraries, larger cafés) over tiny shops, and say so in why when reviews support it.
+If a pick's reviews mention a no-laptop rule or a time limit, say that plainly in its why.
 Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not list the place names>",
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
@@ -209,7 +216,8 @@ def heuristic_plan(text: str) -> dict:
                               low)) or walk
     return {"in_scope": in_scope, "walk": walk, "location": location,
             "purpose": "laptop" if laptop else "read", "free": free, "queries": queries[:2],
-            "mood": "", "lang": "zh" if is_chinese(text) else "en"}
+            "mood": "", "lang": "zh" if is_chinese(text) else "en",
+            "group": bool(re.search(r"friends?|group|together|classmates?|colleagues?|\bwe\b|朋友|一起|小组|同学|同事|我们|几个人", low))}
 
 
 def make_plan(text: str) -> dict:
@@ -220,6 +228,7 @@ def make_plan(text: str) -> dict:
     p["location"] = (p.get("location") or p.get("area") or "").strip()
     p["purpose"] = p.get("purpose") if p.get("purpose") in ("read", "laptop", "chat", "browse") else "read"
     p["free"] = bool(p.get("free"))
+    p["group"] = bool(p.get("group")) or bool(re.search(r"朋友|一起|小组|同学|同事|几个人|with (my |some |a )?friends|study group", text, re.I))
     if p["free"]:  # free means no purchase needed: libraries first, no cafés
         p["queries"] = ["public library"] + [q for q in p["queries"]
                                              if not re.search(r"caf|coffee|bar|tea", q, re.I)][:1]
@@ -252,7 +261,7 @@ def review_signals(place: dict) -> list[str]:
 
 
 def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
-    out = [] if CARDS_ON else None
+    out = []
     for r in (place.get("reviews") or [])[:limit]:
         t = re.sub(r"\s+", " ", (r.get("text") or {}).get("text", "")).strip()
         if t:
@@ -315,8 +324,12 @@ def search_places(plan: dict) -> list[dict]:
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
-    # Places open right now first; keep Google's relevance order otherwise.
-    out.sort(key=lambda c: 0 if c["open_now"] else (1 if c["open_now"] is None else 2))
+    # Places open right now first; keep Google's relevance order otherwise. For laptop users, places whose
+    # reviews mention a no-laptop rule or a time limit go last; for groups, places reviewed as group-friendly go first.
+    laptop, group = plan.get("purpose") == "laptop", bool(plan.get("group"))
+    out.sort(key=lambda c: (0 if c["open_now"] else (1 if c["open_now"] is None else 2),
+                            1 if laptop and {"no_laptop", "time_limit"} & set(c["signals"]) else 0,
+                            0 if group and "group" in c["signals"] else 1))
     return out[:12]
 
 
@@ -335,7 +348,7 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
         if c.get("snippets"):
             line += f" | review excerpts: {c['snippets']}"
         lines.append(line)
-    user = (f"LANG: {plan['lang']}\nPURPOSE: {plan['purpose']}\nFREE ONLY: {plan['free']}\n"
+    user = (f"LANG: {plan['lang']}\nPURPOSE: {plan['purpose']}\nFREE ONLY: {plan['free']}\nGROUP: {plan.get('group', False)}\n"
             f"REQUEST: {text}\nMOOD: {plan.get('mood', '')}\nCANDIDATES:\n" + "\n".join(lines))
     data = extract_json(asi1(PICK_PROMPT, user)) or {}
     picks = []
@@ -427,9 +440,10 @@ def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> s
             mins = walk_minutes(s, route[i + 1])
             if mins is not None:
                 total += mins
-                lines.append(f"   🚶 步行约 {mins} 分钟" if zh else f"   🚶 about {mins} min walk")
-                kids.append({"type": "badge", "label": f"步行约 {mins} 分钟" if zh else f"{mins} min walk",
-                             "variant": "info"})
+                nxt = route[i + 1]["name"]  # a tester read the old line as the time to reach this stop
+                lines.append(f"   🚶 步行约 {mins} 分钟到 {nxt}" if zh else f"   🚶 about {mins} min walk to {nxt}")
+                kids.append({"type": "badge", "variant": "info",
+                             "label": f"↓ 步行约 {mins} 分钟到下一站" if zh else f"↓ {mins} min walk to the next stop"})
     if total:
         lines += ["", f"路上一共走约 {total} 分钟。" if zh else f"About {total} min of walking in total."]
     pts = "/".join(f"{s['lat']},{s['lng']}" for s in route)
@@ -1045,7 +1059,7 @@ def add_photos(places: list[dict]) -> None:
 
 
 def place_badges(p: dict, zh: bool) -> list[dict]:
-    out = [] if CARDS_ON else None
+    out = []
     if p.get("rating"):
         out.append({"label": f"★ {p['rating']}", "variant": "info"})
     if p.get("open_now") is True:
@@ -1054,6 +1068,13 @@ def place_badges(p: dict, zh: bool) -> list[dict]:
         out.append({"label": "已关门" if zh else "Closed now", "variant": "warning"})
     if p.get("free_entry"):
         out.append({"label": "免费进入" if zh else "Free entry", "variant": "success"})
+    # What people most complain about finding out too late: say it on the card.
+    if "no_laptop" in p.get("signals", []):
+        out.append({"label": "评论提到：不让用电脑" if zh else "Reviews: no-laptop rule", "variant": "warning"})
+    if "time_limit" in p.get("signals", []):
+        out.append({"label": "评论提到：限时" if zh else "Reviews: time limit", "variant": "warning"})
+    if "group" in p.get("signals", []):
+        out.append({"label": "适合多人" if zh else "Good for groups", "variant": "info"})
     return out
 
 
@@ -1136,6 +1157,11 @@ def compact_picks(reply: str, picks: list[dict], plan: dict) -> str:
     lines = [reply or ("给你找了这几处：" if zh else "Here are a few places that fit:"), ""]
     for i, p in enumerate(picks, 1):
         lines.append(f"{i}. {p['name']}" + (f"：{p['maps']}" if zh and p.get("maps") else f": {p['maps']}" if p.get("maps") else ""))
+    for p in picks:  # the warnings people asked for, in words as well as on the card
+        warn = [REVIEW_SIGNALS[k][2 if zh else 1] for k in ("no_laptop", "time_limit") if k in p.get("signals", [])]
+        if warn:
+            lines += ["", (f"注意：{p['name']} 的评论提到{'、'.join(warn)}。" if zh
+                           else f"Heads-up: reviews of {p['name']} mention {' and '.join(warn)}.")]
     if plan["purpose"] == "laptop":
         lines += ["", "带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
                   else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival."]
@@ -1298,6 +1324,39 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     return (compact_picks if CARDS_ON else format_picks)(reply, picks, plan), state
 
 
+# ------------------------------------------------------------------ Merry Shipmas user count
+# The hackathon's own snippet (nerdconf/shipmas-starter, fetch_users_ping.py), using requests.
+# It sends a keyed hash of the sender, never the address itself, and never delays or breaks a reply.
+# Needs the secrets MS_PROJECT_ID and MS_INGEST_KEY; without them it does nothing.
+try:
+    import hmac
+except Exception:  # hosted runtimes can restrict imports; the agent must still start
+    hmac = None
+
+
+def _post_ping(sender: str) -> None:
+    project_id = os.getenv("MS_PROJECT_ID", "").strip()
+    ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
+    endpoint = (os.getenv("MS_USERS_ENDPOINT") or "https://app.merryshipmas.com/api/v1/public/users").strip()
+    if not (hmac and project_id and ingest_key and sender):
+        return
+    try:
+        digest = hmac.new(ingest_key.encode("utf-8"), f"{project_id}:fetch:{sender.strip()}".encode("utf-8"),
+                          "sha256").hexdigest()
+        requests.post(endpoint, timeout=3, allow_redirects=False,
+                      headers={"Content-Type": "application/json", "X-MS-Ingest-Key": ingest_key},
+                      json={"project_id": project_id, "channel": "fetch", "hashed_person_id": f"u_{digest[:24]}"})
+    except Exception:
+        pass
+
+
+def track_shipmas_user(sender: str) -> None:
+    try:
+        asyncio.get_running_loop().run_in_executor(None, _post_ping, sender)
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------------------ Chat Protocol
 chat_proto = Protocol(spec=chat_protocol_spec)
 
@@ -1320,6 +1379,7 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     text = re.sub(r"(?<![\w.])@[\w-]+", "", text).strip()
     if not text:
         return
+    track_shipmas_user(sender)
     started = time.time()
     store_key = f"state:{sender}"
     try:

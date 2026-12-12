@@ -82,6 +82,12 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.7 — 12 Dec 2026:** from the first two outside testers and the pain-point research. A tester read "about
+  26 min walk" as the time to the first stop, so each leg now says where it leads ("4 min walk to Judd Books").
+  Reviews that mention a **no-laptop rule or a time limit** now show as orange warning badges and a heads-up line,
+  and such places drop to the back for laptop users. **Going with friends**: the agent notices a group, prefers
+  places with room to sit together and marks "Good for groups" when reviews say so. Optional Merry Shipmas user
+  count (the official snippet; sends a keyed hash, never the address) via secrets `MS_PROJECT_ID` and `MS_INGEST_KEY`.
 - **v0.6 — 12 Dec 2026:** clean-up from the test log. Book walks: the closing bookshop must be within 2 km, a
   street no longer resolves to a shop named after it, and two names for the same spot count once; the walk has a
   card with a "Leave now" button. Traditional Chinese requests get Traditional Chinese wording on text and cards.
