@@ -79,6 +79,8 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.2.1 — 12 Dec 2026:** "make it a walk" is now detected in code (the model sometimes missed it);
+  strips `@handle` prefixes ASI:One adds; asks for 2-3 picks instead of 1. Found by testing v0.2.
 - **v0.2 — 12 Dec 2026:** worldwide; open-now and today's hours; purpose (read / laptop / chat);
   free-only mode; review signals for plugs, wifi, noise and laptop rules. Driven by user pain points
   researched on Xiaohongshu and London café guides.

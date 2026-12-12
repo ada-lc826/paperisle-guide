@@ -122,7 +122,7 @@ Task: turn the user's message into a Google Maps search plan. Reply ONLY with JS
  "lang": "zh"|"en"}           // language the user wrote in"""
 
 PICK_PROMPT = RULES + """
-Task: from the numbered candidate list, pick at most 3 places that best fit the request
+Task: from the numbered candidate list, pick 2-3 places (only 1 if nothing else fits) that best fit the request
 (fit first, then independence, then whether one can stay a while; prefer variety; prefer places open now).
 PURPOSE tells you what the user will do there: for "laptop" prefer libraries and places whose reviews
 mention laptops, plugs or wifi, and avoid places whose reviews mention a no-laptop rule; for "read"
@@ -399,7 +399,14 @@ def format_walk(stops: list[dict], lang: str) -> str:
 
 
 # ------------------------------------------------------------------ pipeline
+WALK_WORDS = re.compile(r"\b(walk|route|walking|itinerary)\b|串|路线|顺序|怎么走|步行", re.I)
+
+
 def handle(text: str, last_picks: list[dict] | None) -> tuple[str, list[dict] | None]:
+    lang = "zh" if is_chinese(text) else "en"
+    # A short follow-up like "make it a walk" is decided in code, not by the model.
+    if last_picks and WALK_WORDS.search(text) and len(text) < 40:
+        return format_walk(last_picks, lang), last_picks
     plan = make_plan(text)
     zh = plan["lang"] == "zh"
     if plan.get("walk") and last_picks:
@@ -435,7 +442,8 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     await ctx.send(sender, ChatAcknowledgement(
         timestamp=datetime.now(timezone.utc), acknowledged_msg_id=msg.msg_id))
     text = " ".join(c.text for c in msg.content if isinstance(c, TextContent)).strip()
-    text = re.sub(r"@agent1\w+", "", text).strip()  # ASI:One may prefix the agent address
+    # ASI:One prefixes the agent's address or handle (e.g. "@paperisle-guide ").
+    text = re.sub(r"(?<![\w.])@[\w-]+", "", text).strip()
     if not text:
         return
     started = time.time()
