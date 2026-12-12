@@ -35,6 +35,21 @@
          white-space:pre-wrap; }
   .me { background:var(--wine); color:#fff; margin-left:18%; }
   .bot { background:#fffaf0; border:1px solid #e3d8c0; margin-right:8%; }
+  .pcards { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin:10px 8% 10px 0; }
+  .pcard { background:#fff; border:1px solid #e3d8c0; border-radius:14px; padding:16px; font:15px/1.5 system-ui, sans-serif;
+           box-shadow:0 1px 3px rgba(60,40,30,.08); }
+  .pcard.wide { margin:10px 8% 10px 0; }
+  .pcard b { display:block; font-size:16.5px; margin:4px 0; }
+  .pcard small { display:block; color:#7b6f66; font-size:13px; margin-bottom:6px; }
+  .pcard p { margin:4px 0 8px; color:#4a403b; }
+  .pcard p.sec { font-size:13.5px; color:#7b6f66; }
+  .badge { display:inline-block; font:600 12.5px/1 system-ui, sans-serif; padding:5px 9px; border-radius:99px; margin:2px 6px 6px 0; }
+  .badge.info { background:#e4ecf7; color:#27507f; } .badge.ok { background:#dff3df; color:#256b2c; }
+  .badge.warn { background:#fbe9cf; color:#8a5a12; }
+  .btn { display:block; text-align:center; margin-top:8px; padding:9px; border-radius:9px; background:var(--wine); color:#fff;
+         font:600 14px system-ui, sans-serif; }
+  .tap { text-align:right; margin:12px 0 4px; font:13px system-ui, sans-serif; color:#7b6f66; }
+  .shot { display:block; width:100%; max-width:560px; border-radius:14px; border:1px solid var(--line); }
   .note { font:13.5px system-ui, sans-serif; color:var(--soft); margin-top:10px; }
   .chat .note { color:#7b6f66; }
   ol.flow { list-style:none; padding:0; counter-reset:n; }
@@ -73,27 +88,57 @@
   </div>
   <p class="note">From Xiaohongshu threads with 1,000+ comments and London café guides.</p>
 
-  <h2><small>Ask the guide</small>A real conversation</h2>
+  <h2><small>Ask the guide</small>Cards, not a wall of text</h2>
   <div class="chat">
     <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
-    <div class="msg bot">1. Brunswick Bookshop · ★ 4.6
-   🕒 Open now · today 10:00 AM – 7:00 PM
-   Reviews describe it as a peaceful bookstore where you can spend time at your own will.
-   💬 Reviews mention: quiet, busy or loud at times
-   📍 Unit 18, The Brunswick Centre, London
-
-2. Judd Books · ★ 4.7
-   🕒 Open now · today 11:00 AM – 7:00 PM
-   💬 Reviews mention: laptop / plugs / wifi, quiet
-   📍 82 Marchmont St, London</div>
-    <div class="msg me">make it a walk</div>
-    <div class="msg bot">Here's the walk, ordered to avoid back-tracking:
-1. Brunswick Bookshop
-   🚶 about 4 min walk
-2. Judd Books
-About 4 min of walking in total.</div>
-    <div class="note">Actual agent output from a test on 12 Dec 2026 (shortened; Maps links removed). Answered in 3.8 s and 0.1 s.</div>
+    <div class="msg bot">Brunswick Bookshop offers a peaceful environment for reading, while Judd Books provides a quiet atmosphere with plugs and wifi.</div>
+    <div class="pcards">
+      <div class="pcard">
+        <b>Brunswick Bookshop</b>
+        <p>Reviews describe it as a well-organized, peaceful bookstore where you can spend time at your own pace.</p>
+        <span class="badge info">★ 4.6</span><span class="badge ok">Open now</span>
+        <p class="sec">Open now · today 10:00 AM – 7:00 PM · Reviews mention: quiet, busy or loud at times · Unit 18, The Brunswick Centre</p>
+        <span class="btn">Make it a walk</span>
+      </div>
+      <div class="pcard">
+        <b>Judd Books</b>
+        <p>Reviews mention it is quiet and suitable for laptops, a good spot for reading in a calm academic setting.</p>
+        <span class="badge info">★ 4.7</span><span class="badge ok">Open now</span>
+        <p class="sec">Open now · today 11:00 AM – 7:00 PM · Reviews mention: laptop / plugs / wifi, quiet · 82 Marchmont St</p>
+        <span class="btn">Make it a walk</span>
+      </div>
+    </div>
+    <div class="tap">tapped “Make it a walk”</div>
+    <div class="pcard wide">
+      <small>Your walk · 2 stops · about 4 min on foot</small>
+      <b>1. Brunswick Bookshop</b>
+      <span class="badge info">4 min walk</span>
+      <b>2. Judd Books</b>
+      <span class="btn">Now surprise me</span>
+    </div>
+    <div class="tap">tapped “Now surprise me”</div>
+    <div class="pcard wide">
+      <small>Surprise route · The destination is revealed on arrival</small>
+      <span class="badge warn">Sealed</span>
+      <p><i>An independent place to read; reviews mention quiet.</i></p>
+      <b>Get to the station: Leicester Square</b>
+      <p class="sec">Then about a 2 min walk, heading south</p>
+      <span class="btn">I'm here, open it</span>
+    </div>
+    <div class="tap">tapped “I'm here, open it”</div>
+    <div class="pcard wide">
+      <small>Opened · Your destination</small>
+      <b>Watkins Books</b>
+      <span class="badge info">★ 4.8</span><span class="badge ok">Open now</span>
+      <p class="sec">Open now · today 11:00 AM – 6:30 PM · 19-21 Cecil Ct, London</p>
+      <span class="btn">Draw another</span>
+    </div>
+    <div class="note">Actual agent output from a test on 12 Dec 2026, redrawn here without the photos. Replies took 3.5 s, 2.0 s, 3.6 s and 1.1 s.</div>
   </div>
+
+  <h2><small>In ASI:One</small>What it looks like in the chat</h2>
+  <img class="shot" src="card.jpg" alt="A PaperIsle Guide place card in ASI:One: a photo of Daunt Books Notting Hill, its rating, an Open now badge, today's hours and a Make it a walk button">
+  <p class="note">Screenshot from ASI:One on 12 Dec 2026. Photos, ratings and hours come live from Google Places.</p>
 
   <h2><small>Features</small>What you can ask for</h2>
   <div class="grid">
@@ -104,24 +149,26 @@ About 4 min of walking in total.</div>
     <div class="card"><b>Leave at 3pm</b><p>Give a start time and get a timed plan: walk or transit per leg, how long to stay, and a warning if a stop will be closed.</p></div>
     <div class="card"><b>Walk a book</b><p>A literary walk from any book. Every link to the book is quoted from Wikipedia and checked in code.</p></div>
     <div class="card"><b>Surprise route</b><p>It seals a destination, tells you only the nearest station and the way from it, and reveals the place when you arrive.</p></div>
+    <div class="card"><b>Tap, don't type</b><p>Replies arrive as ASI:One cards with a photo, rating and open-now badge. Buttons do the next step for you.</p></div>
     <div class="card"><b>English and Chinese</b><p>Ask in either language and it answers in the same one.</p></div>
   </div>
 
   <h2><small>Under the hood</small>How it works</h2>
   <ol class="flow">
-    <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — ASI:One LLM.</li>
+    <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — the ASI:One model (asi1-mini).</li>
     <li><b>Searches live places</b> worldwide with Google Places, and <b>drops chains in code</b>.</li>
     <li><b>Reads the facts for you:</b> open now, today's hours, free entry, and what reviews say about laptops, plugs, wifi, noise and time limits — matched in code, never guessed.</li>
     <li><b>Picks 2–3</b> with one honest sentence each. The model only judges; code owns the facts.</li>
     <li><b>Makes it a walk</b> with real walking and public-transport times (Google Routes), and a timed plan from when you set off.</li>
     <li><b>Literary walks from a book:</b> every link to the book must be quoted from Wikipedia and is checked in code; every place is verified on Google Maps.</li>
+    <li><b>Answers with cards:</b> ASI:One interactive cards carry the photo, badges and buttons; a tap comes back to the agent as the next request.</li>
     <li><b>Surprise route:</b> a random independent place that is open now, the nearest station from live Google data, and a reveal when you say you have arrived.</li>
   </ol>
 
   <h2><small>Prompts</small>Try these</h2>
   <ul class="try">
     <li>Somewhere free to study with my laptop in Shibuya, Tokyo</li>
-    <li>Surprise route in London → then: I'm here</li>
+    <li>Surprise route in London → then tap "I'm here, open it"</li>
     <li>I have 2 hours in the Marais, Paris — a bookshop then a café</li>
     <li>A Mrs Dalloway walk in London → then: 3pm</li>
   </ul>
