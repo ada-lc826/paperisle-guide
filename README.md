@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.6 — 12 Dec 2026:** clean-up from the test log. Book walks: the closing bookshop must be within 2 km, a
+  street no longer resolves to a shop named after it, and two names for the same spot count once; the walk has a
+  card with a "Leave now" button. Traditional Chinese requests get Traditional Chinese wording on text and cards.
+  Google Maps links lose their long tracking suffix.
 - **v0.5.3 — 12 Dec 2026:** from the v0.5.2 test: the model may no longer turn "closed now" into "closed today",
   and must say when its picks fall outside the area asked for.
 - **v0.5.2 — 12 Dec 2026:** a Shanghai bookshop request had returned a park. When the user asks for books, only

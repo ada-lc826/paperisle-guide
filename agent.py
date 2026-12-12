@@ -270,7 +270,7 @@ def to_candidate(p: dict) -> dict:
         "address": p.get("formattedAddress") or p.get("shortFormattedAddress", ""),
         "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
         "summary": p.get("editorialSummary", {}).get("text", ""),
-        "maps": p.get("googleMapsUri", ""),
+        "maps": p.get("googleMapsUri", "").split("&g_mp=")[0],  # drop Google's long tracking suffix
         "lat": loc.get("latitude"), "lng": loc.get("longitude"),
         "open_now": (p.get("currentOpeningHours") or {}).get("openNow"),
         "hours_en": open_status(p, "en"), "hours_zh": open_status(p, "zh"),
@@ -588,6 +588,13 @@ def find_place(query: str) -> dict | None:
         set(p.get("types") or []) & stations
         or re.search(r"\b(ltd|llp|limited)\b",
                      p.get("formattedAddress", "") + " " + p.get("displayName", {}).get("text", ""), re.I))]
+    # A street, square or park must not resolve to a shop that merely has the street in its name
+    # ("Bond Street" once became a fashion store on New Bond Street).
+    if re.search(r"\b(street|road|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b", query, re.I) \
+            and not re.search(r"shop|store|market", query, re.I):
+        shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
+                 "restaurant", "cafe", "bar", "lodging", "hotel"}
+        clean = [p for p in (clean or places) if not (set(p.get("types") or []) & shops)] or clean
     c = to_candidate((clean or places)[0])
     return c if c["name"] and c["lat"] is not None else None
 
@@ -601,7 +608,8 @@ def bookshop_near(stop: dict, taken: set) -> dict | None:
     for p in payload.get("places") or []:
         c = to_candidate(p)
         if (c["name"] and c["name"] not in taken and c["lat"] is not None and not CHAINS.search(c["name"])
-                and p.get("businessStatus") != "CLOSED_PERMANENTLY"):
+                and p.get("businessStatus") != "CLOSED_PERMANENTLY"
+                and metres(stop, c) <= 2000):  # "near the end" has to be true
             return c
     return None
 
@@ -637,7 +645,8 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     found = pmap(lambda s: find_place(str(s["query"])), wanted)
     stops = []
     for s, f in zip(wanted, found):
-        if f and f["name"] not in [x["name"] for x in stops]:
+        # Same name, or the same spot under another name (221B Baker St and the museum at 221B), counts once.
+        if f and f["name"] not in [x["name"] for x in stops] and all(metres(f, x) > 80 for x in stops):
             f["kind"] = s.get("kind") if s.get("kind") in STAY_MIN else "other"
             f["link"] = str(s.get("link", "")).strip()
             stops.append(f)
@@ -658,7 +667,7 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
             "wiki": wiki_titles}
 
 
-def format_book_route(r: dict, lang: str) -> str:
+def format_book_route(r: dict, lang: str, compact: bool = False) -> str:
     zh = lang == "zh"
     head = f"《{r['book']}》" if zh else r["book"]
     if r.get("author"):
@@ -668,7 +677,7 @@ def format_book_route(r: dict, lang: str) -> str:
     n = len(r["stops"])
     lines = [head, (f"{r['city']} 的 {n} 站文学漫游，已按顺路排好：" if zh
                     else f"A {n}-stop literary walk in {r['city']}, ordered to avoid back-tracking:"), ""]
-    for i, s in enumerate(r["stops"], 1):
+    for i, s in enumerate([] if compact else r["stops"], 1):  # with a card, the stops live on the card
         lines.append(f"{i}. {s['name']}")
         if s.get("link"):
             lines.append(f"   📖 {s['link']}")
@@ -988,10 +997,30 @@ def format_reveal(s: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ Traditional Chinese
+# The agent's own wording is written in Simplified Chinese. When the user writes Traditional
+# Chinese, the finished reply and card are converted with this table (it covers every
+# character the fixed wording uses).
+TRAD_HINT = re.compile("[書這個們區會點來時說國學開關門鐵車館間靜獨為麼沒對請問還過進裡後發東讀寫買見覺樣聽讓給與現實體無線條邊遠嗎灣臺]")
+S2T = dict(zip(
+    "业东两个为么习书们会伦关写准几删刚办劳区发后图处够头学实对导屿带帮并库开当惊换据数旧时晓暂术条来标样没泽游点独现码类约纸线经结给维编联脑荐营规计让议记论设评诉试话询说请读费资达过还这进连适钟钮钱铁门问间阅静顺题馆马麦车边里内电画笔着",
+    "業東兩個為麼習書們會倫關寫準幾刪剛辦勞區發後圖處夠頭學實對導嶼帶幫並庫開當驚換據數舊時曉暫術條來標樣沒澤遊點獨現碼類約紙線經結給維編聯腦薦營規計讓議記論設評訴試話詢說請讀費資達過還這進連適鐘鈕錢鐵門問間閱靜順題館馬麥車邊裡內電畫筆著"))
+
+
+def to_trad(text: str) -> str:
+    return "".join(S2T.get(ch, ch) for ch in text)
+
+
+def metres(a: dict, b: dict) -> float:
+    dy = (b["lat"] - a["lat"]) * 111320
+    dx = (b["lng"] - a["lng"]) * 111320 * math.cos(math.radians(a["lat"]))
+    return math.hypot(dx, dy)
+
+
 # ------------------------------------------------------------------ cards (ASI:One interactive cards)
 # Button taps come back as text: JSON when the user @mentions the agent, prose via the planner.
 # The selection values are unusual tokens so they can be spotted in either form.
-CARD_TOKENS = {"pi_walk": "walk", "pi_arrived": "arrived", "pi_surprise": "surprise"}
+CARD_TOKENS = {"pi_walk": "walk", "pi_arrived": "arrived", "pi_surprise": "surprise", "pi_now": "now"}
 CARDS_ON = os.getenv("PAPERISLE_CARDS", "on") != "off"  # set the secret to "off" for text-only replies
 
 
@@ -1139,6 +1168,24 @@ def compact_reveal(s: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+def book_card(r: dict, lang: str) -> tuple[str, dict]:
+    zh = lang == "zh"
+    head = (f"《{r['book']}》" if zh else r["book"]) + (f" · {r['author']}" if r.get("author") else "")
+    kids = []
+    for i, s in enumerate(r["stops"], 1):
+        kids.append({"type": "heading", "value": f"{i}. {s['name']}", "level": 3})
+        if s.get("link"):
+            kids.append({"type": "text", "value": s["link"], "style": "body"})
+        hours = s.get("hours_zh" if zh else "hours_en")
+        kids.append({"type": "text", "value": " · ".join(x for x in [hours, s.get("address", "")] if x), "style": "muted"})
+    kids.append({"type": "button", "label": "现在出发" if zh else "Leave now", "primary": True,
+                 "action": {"selection": {"action": "pi_now"}}})
+    n = len(r["stops"])
+    return "custom", {"root": {"type": "section", "title": head,
+                               "subtitle": f"{r['city']} · {n} 站文学漫游" if zh else f"A {n}-stop literary walk · {r['city']}",
+                               "children": kids}}
+
+
 def card_command(text: str, state: dict) -> str:
     """Turn a card button tap into the plain command the pipeline already understands."""
     hit = next((v for k, v in CARD_TOKENS.items() if k in text), None)
@@ -1149,6 +1196,8 @@ def card_command(text: str, state: dict) -> str:
         return "串成路线" if zh else "make it a walk"
     if hit == "arrived":
         return "我到了" if zh else "I'm here"
+    if hit == "now":
+        return "现在出发" if zh else "now"
     city = state.get("city") or ""
     return f"惊喜路线 {city}".strip() if zh else f"surprise route {city}".strip()
 
@@ -1166,6 +1215,9 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     text = card_command(text, state)
     lang = state.get("lang", "en") if tapped else ("zh" if is_chinese(text) else "en")
     state["lang"] = lang
+    if not tapped:
+        # Reply in Traditional Chinese to Traditional Chinese; short follow-ups ("我到了") keep the script.
+        state["tw"] = bool(TRAD_HINT.search(text)) or (bool(state.get("tw")) and is_chinese(text) and len(text) <= 12)
     last_picks, route = state.get("picks"), state.get("route")
     # Surprise route: sealed destination, revealed when the user says they have arrived.
     sealed = state.get("surprise")
@@ -1219,7 +1271,9 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
                          "and findable on the map), so I won't make one up. Try another book?"), state
         r["budget"] = parse_budget(text)
         state["route"], state["picks"] = r, r["stops"]
-        reply = format_book_route(r, lang)
+        reply = format_book_route(r, lang, compact=CARDS_ON)
+        if CARDS_ON:
+            state["_card"] = book_card(r, lang)
         if when:
             reply += "\n\n" + build_schedule(r, when, r["budget"], lang)
         return reply, state
@@ -1288,6 +1342,9 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
         reply = ("出了点问题，请稍后再试。" if is_chinese(text)
                  else "Something went wrong on my side. Please try again in a moment.")
     ctx.logger.info(f"answered in {time.time() - started:.1f}s: {text[:80]!r}")
+    tw = isinstance(state, dict) and state.get("tw")
+    if tw:
+        reply = to_trad(reply)
     reply += f"\n\n— {AGENT_NAME}"
     content = [TextContent(type="text", text=reply)]
     if card and CARDS_ON:
@@ -1296,7 +1353,8 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
             kind, payload = card
             content.append(MetadataContent(type="metadata", metadata={
                 "card_protocol_version": "1", "requires_card_interaction": "true",
-                "card_kind": kind, "card_payload": json.dumps(payload, ensure_ascii=False)}))
+                "card_kind": kind,
+                "card_payload": (to_trad if tw else str)(json.dumps(payload, ensure_ascii=False))}))
         except Exception as e:
             ctx.logger.error(f"card error: {e!r}")
             content.append(EndSessionContent(type="end-session"))
