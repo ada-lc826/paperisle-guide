@@ -112,3 +112,8 @@ guide for Chinese cities. No code from it is reused.
   free-only mode; review signals for plugs, wifi, noise and laptop rules. Driven by user pain points
   researched on Xiaohongshu and London café guides.
 - **v0.1 — 12 Dec 2026:** London only: live search, curated picks, walking route, English/Chinese.
+
+## Promo video
+
+[`video/paperisle-guide-promo.mp4`](video/paperisle-guide-promo.mp4) (33 s). Every reply shown in it is real output from the 12 Dec test runs.
+Rendered with ffmpeg; soundtrack from [Leonxlnx/claude-launchvideo](https://github.com/Leonxlnx/claude-launchvideo) (MIT).
