@@ -140,7 +140,9 @@ prefer quiet places; for "chat" quietness matters less.
 Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not list the place names>",
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
-Write reply and why in the language given as LANG."""
+"Closed now" only means closed at this moment: never say a place is closed today or all day, and never guess
+why it is closed. If the best picks are outside the area the user named, say so plainly in reply.
+Write reply and why in the language given as LANG; if the request is in Traditional Chinese, use Traditional Chinese."""
 
 
 # ------------------------------------------------------------------ helpers

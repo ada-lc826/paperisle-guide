@@ -82,6 +82,8 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.5.3 — 12 Dec 2026:** from the v0.5.2 test: the model may no longer turn "closed now" into "closed today",
+  and must say when its picks fall outside the area asked for.
 - **v0.5.2 — 12 Dec 2026:** a Shanghai bookshop request had returned a park. When the user asks for books, only
   places Google types as a bookshop or library are kept (otherwise the agent says it found nothing); requests
   written in Chinese are also searched in Chinese; a single pick no longer offers "Make it a walk".
