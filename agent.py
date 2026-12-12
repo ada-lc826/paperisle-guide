@@ -279,15 +279,27 @@ def to_candidate(p: dict) -> dict:
         "periods": (p.get("regularOpeningHours") or {}).get("periods"),
         "utc_offset": p.get("utcOffsetMinutes"),
         "photo_ref": ((p.get("photos") or [{}])[0]).get("name", ""),
+        "types": types,
     }
+
+
+def zh_query(q: str) -> str:
+    q = q.lower()
+    for pat, zh in (("second|used", "二手书店"), ("book", "独立书店"), ("librar", "图书馆"),
+                    ("coffee|caf", "独立咖啡馆"), ("galler", "美术馆")):
+        if re.search(pat, q):
+            return zh
+    return ""
 
 
 def search_places(plan: dict) -> list[dict]:
     seen, out = set(), []
-    for q in plan["queries"]:
-        payload = google_post(PLACES_URL, {
-            "textQuery": f"{q} in {plan['location']}", "languageCode": "en", "pageSize": 12,
-        }, SEARCH_FIELDS) or {}
+    searches = [(f"{q} in {plan['location']}", "en") for q in plan["queries"]]
+    if plan.get("lang") == "zh":  # Chinese-language requests: also ask Google in Chinese, which finds more local shops
+        searches += [(f"{plan['location']} {zh_query(q)}", "zh-CN") for q in plan["queries"] if zh_query(q)]
+    results = pmap(lambda s: google_post(PLACES_URL, {"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
+                                         SEARCH_FIELDS) or {}, searches)
+    for payload in results:
         for p in payload.get("places", []):
             name = p.get("displayName", {}).get("text", "")
             if (not name or p["id"] in seen or p.get("businessStatus") == "CLOSED_PERMANENTLY"
@@ -295,6 +307,9 @@ def search_places(plan: dict) -> list[dict]:
                 continue
             seen.add(p["id"])
             out.append(to_candidate(p))
+    # Asked for books: a park or a mall is not an answer. Better to say nothing was found.
+    if all(re.search(r"book|librar", q, re.I) for q in plan["queries"]):
+        out = [c for c in out if re.search(r"book_store|library", c.get("types", ""))]
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
@@ -1022,8 +1037,10 @@ def picks_card(picks: list[dict], lang: str) -> tuple[str, dict]:
                 "secondary_text": " · ".join(x for x in [
                     hours, (("评论提到：" if zh else "Reviews mention: ") + ("、" if zh else ", ").join(said)) if said else "",
                     p.get("address", "")] if x),
-                "primary_cta": {"label": "串成路线" if zh else "Make it a walk",
-                                "selection": {"action": "pi_walk"}}}
+                "primary_cta": ({"label": "串成路线" if zh else "Make it a walk", "selection": {"action": "pi_walk"}}
+                                if len(picks) > 1 else
+                                {"label": "来一条惊喜路线" if zh else "Surprise me nearby",
+                                 "selection": {"action": "pi_surprise"}})}
         if p.get("photo"):
             item["image"] = p["photo"]
         items.append(item)

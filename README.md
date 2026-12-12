@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.5.2 — 12 Dec 2026:** a Shanghai bookshop request had returned a park. When the user asks for books, only
+  places Google types as a bookshop or library are kept (otherwise the agent says it found nothing); requests
+  written in Chinese are also searched in Chinese; a single pick no longer offers "Make it a walk".
 - **v0.5.1 — 12 Dec 2026:** cards confirmed in ASI:One and on Agentverse. The walk now has its own card (stops,
   walking minutes, "Now surprise me"); with a card the text shrinks to one line plus the map links, so nothing is
   said twice; a surprise stop that is next to the destination says so instead of "0 min walk".
