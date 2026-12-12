@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.4 — 12 Dec 2026:** **surprise route** (from PaperIsle's daily blind box): name a city and the agent seals a
+  random independent place that is open now, tells you only the nearest metro/bus stop (live Google data),
+  the walking time and direction from it, and a teaser. Say "I'm here" / 「打开」 and it reveals the place.
+
 - **v0.3.1 — 12 Dec 2026:** testing v0.3 showed the model inventing links between places and books
   (e.g. putting Clarissa Dalloway in Mayfair). Now **every literary link must be quoted from the book's
   and author's Wikipedia articles, and code checks the quote is really there** — otherwise the stop is

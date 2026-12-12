@@ -20,6 +20,7 @@ import asyncio
 import json
 import math
 import os
+import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -85,6 +86,7 @@ HELP_EN = (
     "• \"Somewhere free to study with my laptop in Shibuya\"\n"
     "• \"I have 2 hours in the Marais, Paris — a bookshop then a café\"\n"
     "• \"A Mrs Dalloway walk in London\" — a literary walk from a book, then tell me when you set off\n"
+    "• \"Surprise route in London\" — I only tell you which station to go to, and reveal the place when you arrive\n"
     "Then say \"make it a walk\" and I'll order them with real walking times."
 )
 HELP_ZH = (
@@ -96,6 +98,7 @@ HELP_ZH = (
     "• 「上海静安区能带电脑自习、不用花钱的地方」\n"
     "• 「我在东京下北泽有两个小时，想逛书店再喝咖啡」\n"
     "• 「根据《达洛维夫人》设计一条伦敦路线」——按一本书走一遍城市，再告诉我几点出发\n"
+    "• 「惊喜路线 伦敦」——我只告诉你到哪个车站，到了再揭晓目的地\n"
     "之后说「串成路线」，我会按真实步行时间排好顺序。"
 )
 ASK_WHERE = {
@@ -774,6 +777,119 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ surprise route
+NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
+SURPRISE_WORDS = re.compile(r"惊喜|盲盒|surprise|mystery|blind ?box", re.I)
+ARRIVED_WORDS = re.compile(r"到了|打开|揭晓|拆开|i'?m here|i am here|arrived|open it|reveal|\bopen\b", re.I)
+RAIL_TYPES = ("subway_station", "train_station", "light_rail_station")
+
+TEASER_PROMPT = RULES + """
+Task: write ONE teaser sentence (15-30 words, or 25-50 Chinese characters) for a surprise destination,
+in the language given as LANG. Describe the kind of place and its mood using only FACTS.
+Never give its name, street or anything that identifies it. Reply ONLY with JSON: {"teaser": "..."}"""
+
+
+def compass(a: dict, b: dict, zh: bool) -> str:
+    dy = b["lat"] - a["lat"]
+    dx = (b["lng"] - a["lng"]) * math.cos(math.radians(a["lat"]))
+    idx = int(((math.degrees(math.atan2(dx, dy)) % 360) + 22.5) // 45) % 8
+    return (["北", "东北", "东", "东南", "南", "西南", "西", "西北"] if zh else
+            ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"])[idx]
+
+
+def nearest_station(place: dict) -> dict | None:
+    """Closest metro/train station, else closest bus stop, from live Google data."""
+    payload = google_post(NEARBY_URL, {
+        "includedTypes": list(RAIL_TYPES) + ["transit_station", "bus_station", "bus_stop"],
+        "maxResultCount": 10, "rankPreference": "DISTANCE", "languageCode": "en",
+        "locationRestriction": {"circle": {"center": {"latitude": place["lat"], "longitude": place["lng"]},
+                                           "radius": 1000.0}},
+    }, "places.displayName,places.location,places.types") or {}
+    found = []
+    for p in payload.get("places") or []:
+        loc = p.get("location") or {}
+        if loc.get("latitude") is None:
+            continue
+        found.append({"name": p.get("displayName", {}).get("text", ""), "lat": loc["latitude"],
+                      "lng": loc["longitude"], "rail": any(t in RAIL_TYPES for t in p.get("types", []))})
+    rail = [s for s in found if s["rail"] and s["name"]]
+    return (rail or [s for s in found if s["name"]] or [None])[0]
+
+
+def build_surprise(location: str, lang: str) -> dict | None:
+    cands = search_places({"queries": ["independent bookshop", "independent coffee shop"],
+                           "location": location, "free": False})
+    good = [c for c in cands if c.get("lat") is not None and c.get("open_now") is not False
+            and (c.get("rating") or 0) >= 4.2]
+    pool = [c for c in good if c.get("open_now")] or good or [c for c in cands if c.get("lat") is not None]
+    if not pool:
+        return None
+    place = random.choice(pool[:8])
+    station = nearest_station(place)
+    mins = walk_minutes(station, place) if station else None
+    facts = (f"type: {place['type']}; rating: {place.get('rating')}; summary: {place.get('summary')}; "
+             f"reviews mention: {', '.join(REVIEW_SIGNALS[s][1] for s in place.get('signals', []))}")
+    teaser = str((extract_json(asi1(TEASER_PROMPT, f"LANG: {lang}\nFACTS: {facts}")) or {}).get("teaser", "")).strip()
+    name_words = [w for w in re.findall(r"[\w']+", place["name"].lower()) if len(w) >= 4]
+    if not teaser or any(w in teaser.lower() for w in name_words):  # no teaser, or it leaks the name
+        said = [REVIEW_SIGNALS[s][2 if lang == "zh" else 1] for s in place.get("signals", [])]
+        teaser = ("一处独立的阅读空间" + (f"，评论里提到{'、'.join(said)}" if said else "") + "。" if lang == "zh"
+                  else "An independent place to read" + (f"; reviews mention {', '.join(said)}" if said else "") + ".")
+    return {"place": place, "station": station, "mins": mins, "teaser": teaser, "city": location}
+
+
+def format_surprise(s: dict, lang: str) -> str:
+    zh = lang == "zh"
+    st, place = s["station"], s["place"]
+    lines = [f"{s['city']} 的惊喜路线已经封好。目的地先不告诉你。" if zh
+             else f"Your surprise route in {s['city']} is sealed. I won't tell you where it leads yet.", ""]
+    lines.append(f"💌 {s['teaser']}")
+    hours = place.get("hours_zh" if zh else "hours_en")
+    if hours:
+        lines.append(f"🕒 {hours}")
+    lines.append("")
+    if st:
+        kind = ("地铁/火车站" if st["rail"] else "公交站") if zh else ("station" if st["rail"] else "bus stop")
+        lines.append(f"🚉 先到{kind}：{st['name']}" if zh else f"🚉 First get to the {kind}: {st['name']}")
+        lines.append(f"   https://www.google.com/maps/search/?api=1&query={st['lat']},{st['lng']}")
+        way = compass(st, place, zh)
+        if s.get("mins") is not None:
+            lines.append(f"🚶 出站后往{way}方向步行约 {s['mins']} 分钟。" if zh
+                         else f"🚶 From there it's about a {s['mins']} min walk, heading {way}.")
+        else:
+            lines.append(f"🚶 出站后往{way}方向走。" if zh else f"🚶 From there, head {way}.")
+    else:
+        lines.append("这附近没查到车站，到了市中心告诉我，我直接揭晓。" if zh
+                     else "I couldn't find a station nearby; tell me when you're in the area and I'll reveal it.")
+    lines += ["", "到了车站，回我一句「我到了」或「打开」，我就揭晓目的地和最后一段路。（聊天里我看不到你的位置，到没到由你说了算。）"
+              if zh else "When you reach the station, reply \"I'm here\" or \"open it\" and I'll reveal the place and the "
+                         "last stretch. (I can't see your location in chat, so I'll take your word for it.)"]
+    return "\n".join(lines)
+
+
+def format_reveal(s: dict, lang: str) -> str:
+    zh = lang == "zh"
+    p, st = s["place"], s["station"]
+    lines = ["打开了。你的目的地是：" if zh else "Opened. Your destination is:", ""]
+    lines.append(f"{p['name']}" + (f" · ★ {p['rating']}" if p.get("rating") else ""))
+    hours = p.get("hours_zh" if zh else "hours_en")
+    if hours:
+        lines.append(f"🕒 {hours}")
+    if p.get("summary"):
+        lines.append(p["summary"])
+    said = [REVIEW_SIGNALS[x][2 if zh else 1] for x in p.get("signals", [])]
+    if said:
+        lines.append("💬 真实评论提到：" + "、".join(said) if zh else "💬 Reviews mention: " + ", ".join(said))
+    lines.append(f"📍 {p['address']}")
+    if st:
+        lines.append(("🚶 从车站走过去：" if zh else "🚶 Walk there from the station: ")
+                     + f"https://www.google.com/maps/dir/{st['lat']},{st['lng']}/{p['lat']},{p['lng']}/data=!4m2!4m1!3e2")
+    elif p.get("maps"):
+        lines.append(p["maps"])
+    lines += ["", "想再抽一次，就说「惊喜路线」加城市。" if zh else "Say \"surprise route\" and a city to draw another."]
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ pipeline
 WALK_WORDS = re.compile(r"make (it|them|this) (a|into a) (walk|route)|(walk|route) (it|them)|plan (a|the) (walk|route)"
                         r"|^\W*(walk|route|itinerary)\W*$|串|连成|排.{0,4}路线|怎么走|^\W*路线\W*$", re.I)
@@ -784,6 +900,27 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     state = dict(state or {})
     lang = "zh" if is_chinese(text) else "en"
     last_picks, route = state.get("picks"), state.get("route")
+    # Surprise route: sealed destination, revealed when the user says they have arrived.
+    sealed = state.get("surprise")
+    if sealed and ARRIVED_WORDS.search(text) and len(text) < 30 and not SURPRISE_WORDS.search(text):
+        state.pop("surprise")
+        state["picks"] = [sealed["place"]]
+        return format_reveal(sealed, lang), state
+    waiting_city = state.pop("await_surprise", False) and len(text) < 40
+    if SURPRISE_WORDS.search(text) or waiting_city:
+        city = SURPRISE_WORDS.sub("", text)
+        city = re.sub(r"路线|route|walk|来一?[个条]|给我|我要|想要|please|give me|\bme\b|\ba\b|\bin\b|\bfor\b|[，。,.!！?？「」\"']",
+                      " ", city, flags=re.I).strip()
+        if not city:
+            state["await_surprise"] = True
+            return ("想在哪座城市拆惊喜？告诉我城市（最好带上街区）。" if lang == "zh"
+                    else "Which city should the surprise be in? Tell me the city (a neighbourhood helps)."), state
+        s = build_surprise(city, lang)
+        if not s:
+            return ("这座城市我暂时没抽到合适的独立空间，换个城市或街区试试？" if lang == "zh"
+                    else "I couldn't draw a fitting independent place there. Try another city or area?"), state
+        state["surprise"] = s
+        return format_surprise(s, lang), state
     # Follow-ups are decided in code, not by the model.
     when = parse_time(text)
     is_departure = DEPART_WORDS.search(text) or len(text) <= (6 if when == "now" else 20)
