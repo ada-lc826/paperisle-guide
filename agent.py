@@ -22,6 +22,7 @@ import math
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -42,7 +43,7 @@ PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 
 # Whole reply must land well inside the 20 s judging window.
-DEADLINE_S = 16
+DEADLINE_S = 17
 LLM_TIMEOUT_S = 6
 GOOGLE_TIMEOUT_S = 5
 
@@ -83,6 +84,7 @@ HELP_EN = (
     "• \"A quiet independent bookshop near Bloomsbury, London\"\n"
     "• \"Somewhere free to study with my laptop in Shibuya\"\n"
     "• \"I have 2 hours in the Marais, Paris — a bookshop then a café\"\n"
+    "• \"A Mrs Dalloway walk in London\" — a literary walk from a book, then tell me when you set off\n"
     "Then say \"make it a walk\" and I'll order them with real walking times."
 )
 HELP_ZH = (
@@ -93,6 +95,7 @@ HELP_ZH = (
     "• 「伦敦 Bloomsbury 附近安静的独立书店」\n"
     "• 「上海静安区能带电脑自习、不用花钱的地方」\n"
     "• 「我在东京下北泽有两个小时，想逛书店再喝咖啡」\n"
+    "• 「根据《达洛维夫人》设计一条伦敦路线」——按一本书走一遍城市，再告诉我几点出发\n"
     "之后说「串成路线」，我会按真实步行时间排好顺序。"
 )
 ASK_WHERE = {
@@ -119,6 +122,8 @@ Task: turn the user's message into a Google Maps search plan. Reply ONLY with JS
  "queries": ["..."],          // 1-2 short English Google Maps queries, e.g. "independent bookshop",
                               //   "specialty coffee shop", "public library"
  "mood": "...",               // short English phrase, e.g. "quiet, can stay long", or ""
+ "book": "...",               // title if the user wants a route based on a book, novel or author
+                              //   (e.g. "a Sherlock Holmes walk"), else ""
  "lang": "zh"|"en"}           // language the user wrote in"""
 
 PICK_PROMPT = RULES + """
@@ -249,6 +254,28 @@ def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
 
 
 # ------------------------------------------------------------------ search
+def to_candidate(p: dict) -> dict:
+    loc = p.get("location", {})
+    types = " ".join(p.get("types", []))
+    return {
+        "name": p.get("displayName", {}).get("text", ""),
+        "type": p.get("primaryTypeDisplayName", {}).get("text", ""),
+        "address": p.get("shortFormattedAddress") or p.get("formattedAddress", ""),
+        "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
+        "summary": p.get("editorialSummary", {}).get("text", ""),
+        "maps": p.get("googleMapsUri", ""),
+        "lat": loc.get("latitude"), "lng": loc.get("longitude"),
+        "open_now": (p.get("currentOpeningHours") or {}).get("openNow"),
+        "hours_en": open_status(p, "en"), "hours_zh": open_status(p, "zh"),
+        "free_entry": "library" in types or "museum" in types,
+        "restroom": p.get("restroom"),
+        "signals": review_signals(p),
+        "snippets": review_snippets(p),
+        "periods": (p.get("regularOpeningHours") or {}).get("periods"),
+        "utc_offset": p.get("utcOffsetMinutes"),
+    }
+
+
 def search_places(plan: dict) -> list[dict]:
     seen, out = set(), []
     for q in plan["queries"]:
@@ -261,22 +288,7 @@ def search_places(plan: dict) -> list[dict]:
                     or CHAINS.search(name) or NOISE.search(name)):
                 continue
             seen.add(p["id"])
-            loc = p.get("location", {})
-            out.append({
-                "name": name,
-                "type": p.get("primaryTypeDisplayName", {}).get("text", ""),
-                "address": p.get("shortFormattedAddress") or p.get("formattedAddress", ""),
-                "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
-                "summary": p.get("editorialSummary", {}).get("text", ""),
-                "maps": p.get("googleMapsUri", ""),
-                "lat": loc.get("latitude"), "lng": loc.get("longitude"),
-                "open_now": (p.get("currentOpeningHours") or {}).get("openNow"),
-                "hours_en": open_status(p, "en"), "hours_zh": open_status(p, "zh"),
-                "free_entry": "library" in " ".join(p.get("types", [])) or "museum" in " ".join(p.get("types", [])),
-                "restroom": p.get("restroom"),
-                "signals": review_signals(p),
-                "snippets": review_snippets(p),
-            })
+            out.append(to_candidate(p))
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
@@ -398,30 +410,344 @@ def format_walk(stops: list[dict], lang: str) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ book walks
+BOOK_HINT = re.compile(r"《[^》]+》|\b(based on|inspired by|novel|literary walk|book[- ]themed|from the book)\b"
+                       r"|小说|书里|书中|(根据|按照|跟着).{0,15}(书|小说)(?![店馆])", re.I)
+
+
+def pmap(fn, items):
+    """Run blocking calls in parallel; fall back to one by one if threads are not allowed."""
+    items = list(items)
+    try:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            return list(ex.map(fn, items))
+    except RuntimeError:
+        return [fn(x) for x in items]
+
+
+STAY_MIN = {"bookshop": 30, "cafe": 40, "park": 20, "landmark": 20, "museum": 20, "library": 30, "other": 20}
+ROUTE_FIELDS = SEARCH_FIELDS + ",places.regularOpeningHours"
+
+BOOK_PROMPT = RULES + """
+Task: the user wants a walk through a city based on a book. Reply ONLY with JSON:
+{"book": "<title as commonly published>", "author": "<author>",
+ "city": "<city, country in English: the one the user named, otherwise where the book is mainly set>",
+ "stops": [{"name": "<real place>", "query": "<Google Maps search query including the city>",
+            "kind": "bookshop"|"cafe"|"park"|"landmark"|"museum"|"library"|"other",
+            "link": "<one sentence: how this place appears in the book or relates to its author>"}]}
+Give 4-5 stops that still exist today, all in the same city, reachable on foot or by public transport.
+Only include places you are confident are connected to the book or its author. If you do not know
+the book well enough, return "stops": []. Write "link" in the language given as LANG."""
+
+
+def book_meta(title: str) -> dict | None:
+    """Check the book against Open Library (free, no key): real title, author, first year."""
+    try:
+        r = requests.get("https://openlibrary.org/search.json", timeout=3, params={
+            "title": title, "limit": 1, "fields": "title,author_name,first_publish_year"},
+            headers={"User-Agent": "PaperIsleGuide/0.3 (hackathon agent)"})
+        docs = r.json().get("docs") or []
+        if docs:
+            d = docs[0]
+            return {"title": d.get("title"), "author": (d.get("author_name") or [""])[0],
+                    "year": d.get("first_publish_year")}
+    except Exception:
+        pass
+    return None
+
+
+def find_place(query: str) -> dict | None:
+    payload = google_post(PLACES_URL, {"textQuery": query, "languageCode": "en", "pageSize": 1},
+                          ROUTE_FIELDS) or {}
+    places = payload.get("places") or []
+    if not places or places[0].get("businessStatus") == "CLOSED_PERMANENTLY":
+        return None
+    c = to_candidate(places[0])
+    return c if c["name"] and c["lat"] is not None else None
+
+
+def bookshop_near(stop: dict, taken: set) -> dict | None:
+    payload = google_post(PLACES_URL, {
+        "textQuery": "independent bookshop", "languageCode": "en", "pageSize": 8,
+        "locationBias": {"circle": {"center": {"latitude": stop["lat"], "longitude": stop["lng"]},
+                                    "radius": 1500.0}},
+    }, ROUTE_FIELDS) or {}
+    for p in payload.get("places") or []:
+        c = to_candidate(p)
+        if (c["name"] and c["name"] not in taken and c["lat"] is not None and not CHAINS.search(c["name"])
+                and p.get("businessStatus") != "CLOSED_PERMANENTLY"):
+            return c
+    return None
+
+
+def build_book_route(text: str, lang: str, location: str) -> dict | None:
+    user = f"LANG: {lang}\nCITY GIVEN: {location}\nREQUEST: {text}"
+    data = extract_json(asi1(BOOK_PROMPT, user, timeout=8)) or {}
+    wanted = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
+    if not wanted:
+        return None
+    jobs = [("book", str(data.get("book") or ""))] + [("place", str(s["query"])) for s in wanted]
+    results = pmap(lambda j: (book_meta(j[1]) if j[1] else None) if j[0] == "book" else find_place(j[1]), jobs)
+    meta, found = results[0], results[1:]
+    # Trust Open Library only if it found the same book (same author surname).
+    author = str(data.get("author") or "").strip()
+    if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
+        meta = None
+    stops = []
+    for s, f in zip(wanted, found):  # keep only places Google could confirm
+        if f and f["name"] not in [x["name"] for x in stops]:
+            f["kind"] = s.get("kind") if s.get("kind") in STAY_MIN else "other"
+            f["link"] = str(s.get("link", "")).strip()
+            stops.append(f)
+    if not stops:
+        return None
+    stops = order_stops(stops)
+    shop = bookshop_near(stops[-1], {x["name"] for x in stops})
+    title = (meta or {}).get("title") or data.get("book") or ""
+    if shop:
+        shop["kind"] = "bookshop"
+        shop["link"] = (f"一家独立书店，可以问问有没有《{title}》，带一本走。" if lang == "zh"
+                        else f"An independent bookshop near the end: ask if they have {title} to take home.")
+        stops.append(shop)
+    return {"book": title, "author": (meta or {}).get("author") or data.get("author") or "",
+            "year": (meta or {}).get("year"), "verified_book": bool(meta), "city": data.get("city") or location,
+            "stops": stops, "dropped": len(wanted) - sum(1 for f in found if f)}
+
+
+def format_book_route(r: dict, lang: str) -> str:
+    zh = lang == "zh"
+    head = f"《{r['book']}》" if zh else r["book"]
+    if r.get("author"):
+        head += f" · {r['author']}"
+    if r.get("year"):
+        head += f"（{r['year']}）" if zh else f" ({r['year']})"
+    n = len(r["stops"])
+    lines = [head, (f"{r['city']} 的 {n} 站文学漫游，已按顺路排好：" if zh
+                    else f"A {n}-stop literary walk in {r['city']}, ordered to avoid back-tracking:"), ""]
+    for i, s in enumerate(r["stops"], 1):
+        lines.append(f"{i}. {s['name']}")
+        if s.get("link"):
+            lines.append(f"   📖 {s['link']}")
+        hours = s.get("hours_zh" if zh else "hours_en")
+        if hours:
+            lines.append(f"   🕒 {hours}")
+        lines.append(f"   📍 {s['address']}")
+        lines.append("")
+    note = ("地点都已用 Google 地图核实" if zh else "Every place is verified on Google Maps")
+    if r.get("verified_book"):
+        note += ("，书目信息来自 Open Library" if zh else "; book details from Open Library")
+    note += ("；和书的关联由 AI 总结，细节可能有出入。" if zh
+             else ". How each place links to the book is summarised by AI and may be imperfect.")
+    if r.get("dropped"):
+        note += (f" 另有 {r['dropped']} 处在地图上没能核实，已删掉。" if zh
+                 else f" {r['dropped']} suggested place(s) could not be verified and were left out.")
+    lines.append(note)
+    lines.append("你几点出发？回一个时间（比如「下午3点」或「现在」），我按最省时、少走路的方式排好每站几点到、待多久，"
+                 "并核对到的时候还开不开门。" if zh else
+                 "What time will you set off? Reply with a time (e.g. \"3pm\" or \"now\") and I'll plan when you reach "
+                 "each stop, how long to stay, the fastest way between them, and check each is still open when you arrive.")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ timed itinerary
+CN_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+          "十": 10, "十一": 11, "十二": 12}
+
+
+def parse_time(text: str):
+    t = text.lower()
+    if re.search(r"\bnow\b|right away|现在|马上|立刻|这就", t):
+        return "now"
+    m = re.search(r"(\d{1,2})[:：](\d{2})", t)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+    else:
+        m = (re.search(r"(\d{1,2})\s*(am|pm|a\.m\.|p\.m\.|点|o'?clock)", t)
+             or re.search(r"(十一|十二|十|[一两二三四五六七八九])\s*点", t))
+        if not m:
+            return None
+        g = m.group(1)
+        h = int(g) if g.isdigit() else CN_NUM[g]
+        mi = 30 if "半" in t[m.end():m.end() + 2] else 0
+    if re.search(r"pm|p\.m\.|下午|晚上|傍晚", t) and h < 12:
+        h += 12
+    if re.search(r"\bam\b|a\.m\.", t) and h == 12:
+        h = 0
+    return (h, mi) if 0 <= h < 24 and 0 <= mi < 60 else None
+
+
+def parse_budget(text: str) -> int | None:
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(hours?|hrs?|个?小时)", text, re.I)
+    if m:
+        return int(float(m.group(1)) * 60)
+    m = re.search(r"(一|两|二|三|四|五|六)\s*个?(小时|钟头)", text)
+    return CN_NUM[m.group(1)] * 60 if m else None
+
+
+def open_window(periods, dt: datetime):
+    """(is_open, closes_at) at local time dt, from Google regularOpeningHours periods (0 = Sunday)."""
+    if not periods:
+        return None, None
+    week_min = ((dt.weekday() + 1) % 7) * 1440 + dt.hour * 60 + dt.minute
+    for p in periods:
+        o, c = p.get("open"), p.get("close")
+        if not o:
+            continue
+        if not c:
+            return True, None  # open 24 hours
+        om = o.get("day", 0) * 1440 + o.get("hour", 0) * 60 + o.get("minute", 0)
+        cm = c.get("day", 0) * 1440 + c.get("hour", 0) * 60 + c.get("minute", 0)
+        if cm <= om:
+            cm += 7 * 1440
+        for wm in (week_min, week_min + 7 * 1440):
+            if om <= wm < cm:
+                return True, dt + timedelta(minutes=cm - wm)
+    return False, None
+
+
+def route_info(a: dict, b: dict, mode: str, depart: datetime | None = None):
+    body = {"origin": {"location": {"latLng": {"latitude": a["lat"], "longitude": a["lng"]}}},
+            "destination": {"location": {"latLng": {"latitude": b["lat"], "longitude": b["lng"]}}},
+            "travelMode": mode}
+    mask = "routes.duration"
+    if mode == "TRANSIT":
+        if depart:
+            body["departureTime"] = depart.strftime("%Y-%m-%dT%H:%M:%SZ")
+        mask += (",routes.legs.steps.transitDetails.transitLine.nameShort"
+                 ",routes.legs.steps.transitDetails.transitLine.name")
+    try:
+        payload = google_post(ROUTES_URL, body, mask)
+        mins = round(int(payload["routes"][0]["duration"].rstrip("s")) / 60)
+    except Exception:
+        return None, []
+    lines = []
+    for leg in payload["routes"][0].get("legs", []):
+        for st in leg.get("steps", []):
+            tl = (st.get("transitDetails") or {}).get("transitLine") or {}
+            name = tl.get("nameShort") or tl.get("name")
+            if name and name not in lines:
+                lines.append(name)
+    return mins, lines
+
+
+def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
+    zh = lang == "zh"
+    stops = r["stops"]
+    off = stops[0].get("utc_offset") or 0
+    now_local = (datetime.now(timezone.utc) + timedelta(minutes=off)).replace(tzinfo=None)
+    tomorrow = False
+    if when == "now":
+        start = now_local.replace(second=0, microsecond=0)
+    else:
+        start = now_local.replace(hour=when[0], minute=when[1], second=0, microsecond=0)
+        if start < now_local - timedelta(minutes=30):
+            start += timedelta(days=1)
+            tomorrow = True
+    depart_utc = max((start - timedelta(minutes=off)).replace(tzinfo=timezone.utc), datetime.now(timezone.utc))
+    pairs = list(zip(stops, stops[1:]))
+    legs = pmap(lambda job: route_info(job[0], job[1], job[2], depart_utc if job[2] == "TRANSIT" else None),
+                [(a, b, "WALK") for a, b in pairs] + [(a, b, "TRANSIT") for a, b in pairs])
+    walks, transits = legs[:len(pairs)], legs[len(pairs):]
+
+    head = ("明天" if tomorrow else "") if zh else ("tomorrow " if tomorrow else "")
+    lines = [(f"{head}{start:%H:%M} 出发，行程如下（当地时间）：" if zh
+              else f"Leaving {head}at {start:%H:%M} (local time):"), ""]
+    t, walked, skipped = start, 0, 0
+    for i, s in enumerate(stops):
+        if i > 0:
+            (w, _), (tr, tl) = walks[i - 1], transits[i - 1]
+            use_transit = tr is not None and tl and (w is None or (w > 15 and tr <= w - 5))
+            mins = tr if use_transit else (w if w is not None else tr)
+            if mins is None:
+                mins = 15
+            if use_transit:
+                lines.append(f"   🚇 乘 {' / '.join(tl[:2])} 约 {mins} 分钟" if zh
+                             else f"   🚇 {' / '.join(tl[:2])}, about {mins} min")
+            else:
+                walked += mins
+                lines.append(f"   🚶 步行约 {mins} 分钟" if zh else f"   🚶 walk about {mins} min")
+            t += timedelta(minutes=mins)
+        stay = STAY_MIN.get(s.get("kind", "other"), 20)
+        if budget and i > 0 and (t - start).total_seconds() / 60 + stay > budget:
+            skipped = len(stops) - i
+            lines.pop()  # drop the leg to a stop we will not reach
+            break
+        is_open, closes = open_window(s.get("periods"), t)
+        if is_open is False:
+            status = "⚠️ 到的时候没开门，建议跳过" if zh else "⚠️ closed when you arrive, consider skipping"
+            stay = 0
+        elif closes and closes < t + timedelta(minutes=stay):
+            left = max(0, int((closes - t).total_seconds() // 60))
+            status = (f"⚠️ {closes:%H:%M} 关门，只剩 {left} 分钟" if zh
+                      else f"⚠️ closes {closes:%H:%M}, only {left} min")
+            stay = left
+        elif closes:
+            status = f"营业到 {closes:%H:%M} ✓" if zh else f"open until {closes:%H:%M} ✓"
+        else:
+            status = ""
+        lines.append(f"{t:%H:%M}  {s['name']}" + (f" · 待 {stay} 分钟" if zh else f" · stay {stay} min")
+                     + (f" · {status}" if status else ""))
+        if s.get("link"):
+            lines.append(f"   📖 {s['link']}")
+        t += timedelta(minutes=stay)
+    lines += ["", (f"大约 {t:%H:%M} 结束，一共步行约 {walked} 分钟。" if zh
+                   else f"Done around {t:%H:%M}, with about {walked} min of walking.")]
+    if skipped:
+        lines.append(f"时间只够走到这里，还有 {skipped} 站下次再去。" if zh
+                     else f"That's all that fits in your time; {skipped} stop(s) left for another day.")
+    pts = "/".join(f"{s['lat']},{s['lng']}" for s in stops[:len(stops) - skipped])
+    lines.append(("在 Google 地图里打开整条路线：" if zh else "Open the route in Google Maps: ")
+                 + f"https://www.google.com/maps/dir/{pts}")
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ pipeline
-WALK_WORDS = re.compile(r"\b(walk|route|walking|itinerary)\b|串|路线|顺序|怎么走|步行", re.I)
+WALK_WORDS = re.compile(r"make (it|them|this) (a|into a) (walk|route)|(walk|route) (it|them)|plan (a|the) (walk|route)"
+                        r"|^\W*(walk|route|itinerary)\W*$|串|连成|排.{0,4}路线|怎么走|^\W*路线\W*$", re.I)
+DEPART_WORDS = re.compile(r"出发|走起|leave|leaving|start|set off|depart|\bgo\b", re.I)
 
 
-def handle(text: str, last_picks: list[dict] | None) -> tuple[str, list[dict] | None]:
+def handle(text: str, state: dict | None) -> tuple[str, dict]:
+    state = dict(state or {})
     lang = "zh" if is_chinese(text) else "en"
-    # A short follow-up like "make it a walk" is decided in code, not by the model.
-    if last_picks and WALK_WORDS.search(text) and len(text) < 40:
-        return format_walk(last_picks, lang), last_picks
-    plan = make_plan(text)
+    last_picks, route = state.get("picks"), state.get("route")
+    # Follow-ups are decided in code, not by the model.
+    when = parse_time(text)
+    is_departure = DEPART_WORDS.search(text) or len(text) <= (6 if when == "now" else 20)
+    if route and when and is_departure and not BOOK_HINT.search(text):
+        return build_schedule(route, when, parse_budget(text) or route.get("budget"), lang), state
+    if last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
+        # "make it a walk" after a book route gives the plain walking order of the same stops.
+        return format_walk(last_picks, lang), state
+    plan = None if BOOK_HINT.search(text) else make_plan(text)
+    if plan is None or plan.get("book"):
+        r = build_book_route(text, lang, (plan or {}).get("location", ""))
+        if not r:
+            return ("这本书我不够熟悉，或者书里的地点没能在地图上核实。换一本书，或者告诉我是哪座城市？" if lang == "zh"
+                    else "I don't know that book well enough, or couldn't verify its places on the map. "
+                         "Try another book, or tell me which city?"), state
+        r["budget"] = parse_budget(text)
+        state["route"], state["picks"] = r, r["stops"]
+        reply = format_book_route(r, lang)
+        if when:
+            reply += "\n\n" + build_schedule(r, when, r["budget"], lang)
+        return reply, state
     zh = plan["lang"] == "zh"
     if plan.get("walk") and last_picks:
-        return format_walk(last_picks, plan["lang"]), last_picks
+        return format_walk(last_picks, plan["lang"]), state
     if not plan.get("in_scope", True):
-        return (HELP_ZH if zh else HELP_EN), last_picks
+        return (HELP_ZH if zh else HELP_EN), state
     if not plan["location"]:
-        return ASK_WHERE[plan["lang"]], last_picks
+        return ASK_WHERE[plan["lang"]], state
     cands = search_places(plan)
     if not cands:
         msg = ("这附近暂时没找到合适的独立空间，换个街区或类型试试？" if zh
                else "I couldn't find a fitting independent place there. Try another area or type?")
-        return msg, last_picks
+        return msg, state
     reply, picks = pick(text, plan, cands)
-    return format_picks(reply, picks, plan), picks
+    state["picks"] = picks
+    state.pop("route", None)  # a new search replaces any earlier book walk
+    return format_picks(reply, picks, plan), state
 
 
 # ------------------------------------------------------------------ Chat Protocol
@@ -447,15 +773,14 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     if not text:
         return
     started = time.time()
-    store_key = f"picks:{sender}"
+    store_key = f"state:{sender}"
     try:
-        last = json.loads(ctx.storage.get(store_key) or "null")
+        state = json.loads(ctx.storage.get(store_key) or "null") or {}
     except Exception:
-        last = None
+        state = {}
     try:
-        reply, picks = await asyncio.wait_for(run_blocking(handle, text, last), timeout=DEADLINE_S)
-        if picks is not None:
-            ctx.storage.set(store_key, json.dumps(picks))
+        reply, state = await asyncio.wait_for(run_blocking(handle, text, state), timeout=DEADLINE_S)
+        ctx.storage.set(store_key, json.dumps(state, default=str))
     except asyncio.TimeoutError:
         reply = ("查询有点慢，请再发一次试试。" if is_chinese(text)
                  else "That took too long on my side. Please send it once more.")

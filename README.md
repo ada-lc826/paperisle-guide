@@ -17,6 +17,7 @@
 - "Somewhere free to study with my laptop in Shibuya, Tokyo"
 - "上海静安区能带电脑自习、不用花钱的地方"
 - then: "make it a walk" / 「串成路线」
+- "A Mrs Dalloway walk in London" / 「根据《达洛维夫人》设计一条伦敦路线」 → then "3pm" / 「下午3点出发」
 
 ## The problem
 
@@ -54,7 +55,8 @@ ChatAcknowledgement and a 16 s hard deadline. If a step fails it says so instead
 ASI:One chat ──Chat Protocol──▶ PaperIsle Guide (Agentverse hosted uAgent)
                                    ├─ ASI:One LLM (asi1-mini): plan + pick
                                    ├─ Google Places API (New): live places, hours, reviews
-                                   └─ Google Routes API: walking times
+                                   ├─ Google Routes API: walking + public transport times
+                                   └─ Open Library API: book title, author, year
 ```
 
 ## Run it
@@ -79,6 +81,13 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.3 — 12 Dec 2026:** **literary walks from any book** — the model proposes places from the book,
+  every place is verified on Google Maps (unverifiable ones are dropped), the book is checked against
+  Open Library, and an independent bookshop nearby is added as the last stop. **Tell it when you set
+  off** ("3pm", "下午3点", "now") and it builds a timed itinerary: for each leg it compares walking and
+  public transport (Routes API) and picks the fastest with the least walking, sets a stay per stop
+  (bookshop 30 min, café 40, park/landmark 20), checks each place is open when you arrive, and trims
+  the walk to your time budget ("I only have 2 hours").
 - **v0.2.1 — 12 Dec 2026:** "make it a walk" is now detected in code (the model sometimes missed it);
   strips `@handle` prefixes ASI:One adds; asks for 2-3 picks instead of 1. Found by testing v0.2.
 - **v0.2 — 12 Dec 2026:** worldwide; open-now and today's hours; purpose (read / laptop / chat);
