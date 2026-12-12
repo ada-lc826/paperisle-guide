@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperIsle Guide · 纸屿向导</title>
+<meta name="description" content="An ASI:One agent that finds a real, independent place to read, study or think, anywhere in the world.">
+<style>
+  :root { --ink:#22302b; --paper:#f6f1e7; --card:#fffdf8; --line:#ddd3c0; --green:#2f6b55; --soft:#6b756f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink);
+         font:17px/1.65 Georgia, "Songti SC", "Noto Serif SC", serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 22px 80px; }
+  .tag { font:600 12px/1 system-ui, sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--green); }
+  h1 { font-size: clamp(34px, 6vw, 54px); line-height:1.12; margin:14px 0 10px; font-weight:600; }
+  h2 { font-size: 24px; margin: 54px 0 14px; font-weight:600; }
+  .lead { font-size: 20px; color:#3d4a45; max-width: 640px; }
+  .cta { display:inline-block; margin:26px 12px 0 0; padding:13px 22px; border-radius:999px; text-decoration:none;
+         font:600 15px system-ui, sans-serif; }
+  .cta.main { background:var(--green); color:#fff; }
+  .cta.alt { border:1px solid var(--green); color:var(--green); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .card b { display:block; margin-bottom:4px; }
+  .card p { margin:0; color:var(--soft); font-size:15.5px; }
+  .chat { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .msg { border-radius:14px; padding:12px 16px; margin:10px 0; font:15.5px/1.6 system-ui, "PingFang SC", sans-serif;
+         white-space:pre-wrap; }
+  .me { background:#e4efe9; margin-left:18%; }
+  .bot { background:#f3eee3; margin-right:8%; }
+  .note { font:13.5px system-ui, sans-serif; color:var(--soft); margin-top:10px; }
+  ol.flow { padding-left: 20px; } ol.flow li { margin: 8px 0; }
+  code { background:#ece5d6; padding:2px 6px; border-radius:6px; font-size:14px; }
+  ul.try { list-style:none; padding:0; } ul.try li { margin:8px 0; padding:10px 14px; background:var(--card);
+         border:1px solid var(--line); border-radius:10px; font:15.5px system-ui, "PingFang SC", sans-serif; }
+  footer { margin-top:60px; padding-top:20px; border-top:1px solid var(--line); color:var(--soft);
+           font:14px/1.6 system-ui, sans-serif; }
+  a { color:var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <div class="tag">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
+  <h1>PaperIsle Guide<br>纸屿向导</h1>
+  <p class="lead">Find a real, independent place to read, study or think — anywhere in the world, in one message.
+  It tells you if it's open right now, what real reviews say about plugs and noise, and walks you there.</p>
+  <a class="cta main" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Chat with it on ASI:One</a>
+  <a class="cta alt" href="https://github.com/ada-lc826/paperisle-guide">Source on GitHub</a>
+
+  <h2>The problem</h2>
+  <div class="grid">
+    <div class="card"><b>"Can I bring my laptop? Any plugs?"</b><p>Cafés block sockets, drop wifi or ban laptops. You find out after buying the drink.</p></div>
+    <div class="card"><b>"Is it open, can I stay?"</b><p>Recommendation lists go stale. Places close early or set time limits.</p></div>
+    <div class="card"><b>"I don't want to pay to sit."</b><p>Libraries are free third places, yet never show up in a café search.</p></div>
+    <div class="card"><b>Chains everywhere</b><p>Map searches bury independent bookshops under the big names.</p></div>
+  </div>
+  <p class="note">From Xiaohongshu threads with 1,000+ comments and London café guides.</p>
+
+  <h2>A real conversation</h2>
+  <div class="chat">
+    <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
+    <div class="msg bot">1. Brunswick Bookshop · ★ 4.6
+   🕒 Open now · today 10:00 AM – 7:00 PM
+   Reviews describe it as a peaceful bookstore where you can spend time at your own will.
+   💬 Reviews mention: quiet, busy or loud at times
+   📍 Unit 18, The Brunswick Centre, London
+
+2. Judd Books · ★ 4.7
+   🕒 Open now · today 11:00 AM – 7:00 PM
+   💬 Reviews mention: laptop / plugs / wifi, quiet
+   📍 82 Marchmont St, London</div>
+    <div class="msg me">串成路线</div>
+    <div class="msg bot">按这个顺序走，回头路最少：
+1. Brunswick Bookshop
+   🚶 步行约 4 分钟
+2. Judd Books
+路上一共走约 4 分钟。</div>
+    <div class="note">Actual agent output from a test on 12 Dec 2026 (shortened; Maps links removed). Answered in 3.8 s and 0.1 s.</div>
+  </div>
+
+  <h2>How it works</h2>
+  <ol class="flow">
+    <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — ASI:One LLM.</li>
+    <li><b>Searches live places</b> worldwide with Google Places, and <b>drops chains in code</b>.</li>
+    <li><b>Reads the facts for you:</b> open now, today's hours, free entry, and what reviews say about laptops, plugs, wifi, noise and time limits — matched in code, never guessed.</li>
+    <li><b>Picks 2–3</b> with one honest sentence each. The model only judges; code owns the facts.</li>
+    <li><b>Makes it a walk</b> with real walking and public-transport times (Google Routes), and a timed plan from when you set off.</li>
+    <li><b>Literary walks from a book:</b> every link to the book must be quoted from Wikipedia and is checked in code; every place is verified on Google Maps.</li>
+  </ol>
+
+  <h2>Try these</h2>
+  <ul class="try">
+    <li>Somewhere free to study with my laptop in Shibuya, Tokyo</li>
+    <li>上海静安区能带电脑自习的地方</li>
+    <li>I have 2 hours in the Marais, Paris — a bookshop then a café</li>
+    <li>A Mrs Dalloway walk in London → then: 3pm</li>
+  </ul>
+
+  <footer>
+    Agent address: <code>agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s</code> · handle <code>@paperisle-guide</code><br>
+    Built 12 Dec 2026 at Merry Shipmas London on Fetch.ai uAgents, Agentverse and ASI:One.
+    The curation idea comes from my earlier project <a href="https://paperisle.org">PaperIsle / 千城纸屿</a>; the agent code is new.
+    This page is only a showcase: the whole experience runs inside ASI:One chat.
+  </footer>
+</main>
+</body>
+</html>
