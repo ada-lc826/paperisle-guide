@@ -82,6 +82,11 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.7.2 — 13 Dec 2026:** from the v0.7.1 test run (Sunday 9pm in London). The timed plan after "Leave now"
+  is now a card: each stop with its arrival time, stay and an open/closed badge, each leg with its walk or line.
+  When most stops will be shut on arrival, it says so and suggests a daytime start. A street name found in more
+  than one part of a city resolves to the one nearest the centre ("Bond Street" had landed in Stratford, so the
+  closing bookshop was in Leyton). Picks for a named neighbourhood must be within about 1.6 km of it.
 - **v0.7.1 — 13 Dec 2026:** from the v0.6 and v0.7 test runs: book-walk places are searched around the city
   centre, so a common street name stays in the right part of town ("Bond Street" had landed in Chiswick); the stop
   names stay in the text beside the card; the model may only name a district that is in the address, and must say

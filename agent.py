@@ -310,8 +310,14 @@ def search_places(plan: dict) -> list[dict]:
     searches = [(f"{q} in {plan['location']}", "en") for q in plan["queries"]]
     if plan.get("lang") == "zh":  # Chinese-language requests: also ask Google in Chinese, which finds more local shops
         searches += [(f"{plan['location']} {zh_query(q)}", "zh-CN") for q in plan["queries"] if zh_query(q)]
-    results = pmap(lambda s: google_post(PLACES_URL, {"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
-                                         SEARCH_FIELDS) or {}, searches)
+    # The named area is looked up alongside the searches. When it is a neighbourhood rather than a whole city,
+    # picks must be within a short walk of it ("near Bloomsbury" once returned a shop by Leicester Square).
+    got = pmap(lambda s: (find_place(s[0]) if s[1] == "geo" else
+                          google_post(PLACES_URL, {"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
+                                      SEARCH_FIELDS) or {}), [(plan["location"], "geo")] + searches)
+    area, results = got[0], got[1:]
+    local = bool(area) and not re.search(r"locality|administrative_area|country|postal_town|colloquial_area",
+                                         area.get("types", ""))
     for payload in results:
         for p in payload.get("places", []):
             name = p.get("displayName", {}).get("text", "")
@@ -323,6 +329,9 @@ def search_places(plan: dict) -> list[dict]:
     # Asked for books: a park or a mall is not an answer. Better to say nothing was found.
     if all(re.search(r"book|librar", q, re.I) for q in plan["queries"]):
         out = [c for c in out if re.search(r"book_store|library", c.get("types", ""))]
+    if local and out:
+        close = [c for c in out if c["lat"] is not None and metres(area, c) <= 1600]
+        out = close if len(close) >= 2 else out
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
@@ -592,7 +601,7 @@ def book_meta(title: str) -> dict | None:
 
 
 def find_place(query: str, centre: dict | None = None) -> dict | None:
-    body = {"textQuery": query, "languageCode": "en", "pageSize": 4}
+    body = {"textQuery": query, "languageCode": "en", "pageSize": 6}
     if centre:  # keep a common street name inside the city being walked ("Bond Street" once landed in Chiswick)
         body["locationBias"] = {"circle": {"center": {"latitude": centre["lat"], "longitude": centre["lng"]},
                                            "radius": 6000.0}}
@@ -609,15 +618,20 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
                      p.get("formattedAddress", "") + " " + p.get("displayName", {}).get("text", ""), re.I))]
     # A street, square or park must not resolve to a shop that merely has the street in its name
     # ("Bond Street" once became a fashion store on New Bond Street).
-    if re.search(r"\b(street|road|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b", query, re.I) \
-            and not re.search(r"shop|store|market", query, re.I):
+    street_like = bool(re.search(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b",
+                                 query, re.I)) and not re.search(r"shop|store|market", query, re.I)
+    if street_like:
         shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
                  "restaurant", "cafe", "bar", "lodging", "hotel"}
         clean = [p for p in (clean or places) if not (set(p.get("types") or []) & shops)] or clean
     cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]
-    if centre and cands:  # among the matches, the one nearest the city centre
-        near = [c for c in cands if metres(centre, c) <= 12000]
-        cands = sorted(near, key=lambda c: metres(centre, c))[:1] if len(near) > 1 and cands[0] not in near else cands
+    if centre and cands:
+        near = [c for c in cands if metres(centre, c) <= 12000] or cands
+        # A street or square name repeats across a big city (London has a Bond Street in Mayfair and one in
+        # Stratford): take the one nearest the centre. Anything else keeps Google's best match inside the city.
+        if street_like:
+            near.sort(key=lambda c: metres(centre, c))
+        cands = near
     return cands[0] if cands else None
 
 
@@ -828,8 +842,9 @@ def describe_lines(lines: list, zh: bool) -> tuple[str, str]:
     return icon, (" → ".join(parts))
 
 
-def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
+def build_schedule(r: dict, when, budget: int | None, lang: str, card_out: list | None = None) -> str:
     zh = lang == "zh"
+    kids, closed_n, reached = [], 0, 0  # the card version of the same plan, built alongside the text
     stops = r["stops"]
     off = stops[0].get("utc_offset") or 0
     now_local = (datetime.now(timezone.utc) + timedelta(minutes=off)).replace(tzinfo=None)
@@ -869,32 +884,48 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
                 icon, desc = describe_lines(tl, zh)
                 lines.append(f"   {icon} 乘 {desc}，约 {mins} 分钟（含步行到站）" if zh
                              else f"   {icon} {desc}, about {mins} min door to door")
+                leg = f"↓ {icon} {desc} · {mins} 分钟" if zh else f"↓ {icon} {desc} · {mins} min"
             else:
                 walked += mins
                 lines.append(f"   🚶 步行约 {mins} 分钟" if zh else f"   🚶 walk about {mins} min")
+                leg = f"↓ 🚶 步行 {mins} 分钟" if zh else f"↓ 🚶 {mins} min walk"
+            kids.append({"type": "badge", "label": leg, "variant": "info"})
             t += timedelta(minutes=mins)
         stay = STAY_MIN.get(s.get("kind", "other"), 20)
         if budget and i > 0 and (t - start).total_seconds() / 60 + stay > budget:
             skipped = len(stops) - i
             lines.pop()  # drop the leg to a stop we will not reach
+            if kids:
+                kids.pop()
             break
+        reached += 1
         is_open, closes = open_window(s.get("periods"), t)
         if is_open is False:
             status = "⚠️ 到的时候没开门，建议跳过" if zh else "⚠️ closed when you arrive, consider skipping"
-            stay = 0
+            badge = ("到时已关门" if zh else "Closed when you arrive", "warning")
+            stay, closed_n = 0, closed_n + 1
         elif closes and closes < t + timedelta(minutes=stay):
             left = max(0, int((closes - t).total_seconds() // 60))
             status = (f"⚠️ {closes:%H:%M} 关门，只剩 {left} 分钟" if zh
                       else f"⚠️ closes {closes:%H:%M}, only {left} min")
+            badge = ((f"{closes:%H:%M} 关门" if zh else f"Closes {closes:%H:%M}"), "warning")
             stay = left
         elif closes:
             status = f"营业到 {closes:%H:%M} ✓" if zh else f"open until {closes:%H:%M} ✓"
+            badge = ((f"营业到 {closes:%H:%M}" if zh else f"Open until {closes:%H:%M}"), "success")
         else:
-            status = ""
+            status, badge = "", None
         lines.append(f"{t:%H:%M}  {s['name']}" + (f" · 待 {stay} 分钟" if zh else f" · stay {stay} min")
                      + (f" · {status}" if status else ""))
         if s.get("link"):
             lines.append(f"   📖 {s['link']}")
+        kids.append({"type": "heading", "value": f"{t:%H:%M}  {s['name']}", "level": 3})
+        tags = [{"type": "badge", "label": f"待 {stay} 分钟" if zh else f"Stay {stay} min", "variant": "info"}]
+        if badge:
+            tags.append({"type": "badge", "label": badge[0], "variant": badge[1]})
+        kids.append({"type": "group", "direction": "row", "gap": 8, "children": tags})
+        if s.get("link"):
+            kids.append({"type": "text", "value": s["link"], "style": "muted"})
         t += timedelta(minutes=stay)
     lines += ["", (f"大约 {t:%H:%M} 结束。路上步行约 {walked} 分钟" + (f"，乘车约 {rode} 分钟。" if rode else "。")
                    if zh else f"Done around {t:%H:%M}: about {walked} min walking"
@@ -902,10 +933,34 @@ def build_schedule(r: dict, when, budget: int | None, lang: str) -> str:
     if skipped:
         lines.append(f"时间只够走到这里，还有 {skipped} 站下次再去。" if zh
                      else f"That's all that fits in your time; {skipped} stop(s) left for another day.")
+    late = reached >= 2 and closed_n * 2 >= reached  # most stops shut by the time you get there
+    if late:
+        lines.append(f"{reached} 站里有 {closed_n} 站到的时候已经关门，不如改天再走：回我一个白天的时间，比如「明天上午10点」。"
+                     if zh else f"{closed_n} of {reached} stops will be closed when you get there, so this is better "
+                                f"another day: reply with a daytime start, e.g. \"10am\".")
     pts = "/".join(f"{s['lat']},{s['lng']}" for s in stops[:len(stops) - skipped])
     lines.append(("在 Google 地图里打开整条路线：" if zh else "Open the route in Google Maps: ")
                  + f"https://www.google.com/maps/dir/{pts}")
+    if card_out is not None and kids:
+        if late:
+            kids.insert(0, {"type": "badge", "label": "大部分站到时已关门，建议改天" if zh
+                            else "Most stops closed by then: try another day", "variant": "warning"})
+        kids.append({"type": "button", "label": "来一条惊喜路线" if zh else "Surprise me instead", "primary": not late,
+                     "action": {"selection": {"action": "pi_surprise"}}})
+        card_out.append(("custom", {"root": {
+            "type": "section", "title": ("明天的行程" if tomorrow else "你的行程") if zh else
+                                        ("Tomorrow's plan" if tomorrow else "Your timed plan"),
+            "subtitle": (f"{start:%H:%M} 出发 · 约 {t:%H:%M} 结束" if zh else f"Leave {start:%H:%M} · done around {t:%H:%M}"),
+            "children": kids}}))
     return "\n".join(lines)
+
+
+def schedule_reply(state: dict, r: dict, when, budget: int | None, lang: str) -> str:
+    out = [] if CARDS_ON else None
+    text = build_schedule(r, when, budget, lang, out)
+    if out:
+        state["_card"] = out[0]
+    return text
 
 
 # ------------------------------------------------------------------ surprise route
@@ -1288,7 +1343,7 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     when = parse_time(text)
     is_departure = DEPART_WORDS.search(text) or len(text) <= (6 if when == "now" else 20)
     if route and when and is_departure and not BOOK_HINT.search(text):
-        return build_schedule(route, when, parse_budget(text) or route.get("budget"), lang), state
+        return schedule_reply(state, route, when, parse_budget(text) or route.get("budget"), lang), state
     if last_picks and WALK_WORDS.search(text) and len(text) < 40 and not BOOK_HINT.search(text):
         # "make it a walk" after a book route gives the plain walking order of the same stops.
         return walk_reply(state, last_picks, lang), state
