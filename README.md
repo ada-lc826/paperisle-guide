@@ -82,6 +82,11 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.3 — 13 Dec 2026:** from the v0.8.2 test run. A wrong "open now" is cut from a reason clause by clause, so
+  the rest of the reason stays (it had shrunk to "Book store"); a reason left empty is rebuilt from review facts.
+  When the model stops at one place, the next best candidate is added with a fact-only reason. "Gate", "Terrace",
+  "Crescent" and similar count as street names ("Hyde Park Gate" had become the Dutch embassy at No. 38). The
+  no-website line matches the number of places.
 - **v0.8.2 — 13 Dec 2026:** from the v0.8.1 test run. Websites Google lists that are not the shop's own (Zhihu,
   Dianping, TripAdvisor, Yelp and the like) are dropped. A pick's reason is checked like the opening sentence:
   a sentence calling a closed place "open now" is removed.

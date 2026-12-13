@@ -305,9 +305,28 @@ def own_site(url: str) -> str:
 
 
 def drop_open_claim(why: str) -> str:
-    """Remove sentences that call a place open when the live data says it is not."""
-    parts = re.split(r"(?<=[.。!！?？])\s*", why)
-    return " ".join(s for s in parts if s and not OPEN_CLAIM.search(s)).strip()
+    """Remove only the clause that calls a place open when the live data says it is not, keep the rest
+    ("X is open now until 6 PM, and reviews call it peaceful" keeps "reviews call it peaceful")."""
+    out = []
+    for sent in re.split(r"(?<=[.。!！?？])\s*", why):
+        if not sent or not OPEN_CLAIM.search(sent):
+            out.append(sent)
+            continue
+        bits = [b for b in re.split(r",\s*|;\s*|\s+and\s+|\s+but\s+|，|；|并且|而且|但", sent)
+                if b.strip() and not OPEN_CLAIM.search(b)]
+        if bits:
+            s = ", ".join(b.strip().rstrip(".。") for b in bits)
+            s = s[0].upper() + s[1:]
+            out.append(s + ("。" if re.search(r"[\u4e00-\u9fff]", s) else "."))
+    return " ".join(out).strip()
+
+
+def code_why(c: dict, zh: bool) -> str:
+    """A reason made only from facts, for when the model gave none."""
+    said = [REVIEW_SIGNALS[s][2 if zh else 1] for s in c.get("signals", []) if s != "noisy"]
+    if said:
+        return ("真实评论提到：" + "、".join(said) + "。") if zh else ("Reviews mention: " + ", ".join(said) + ".")
+    return c.get("summary") or ""
 
 
 def to_candidate(p: dict) -> dict:
@@ -412,9 +431,16 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
         except Exception:
             continue
         why = re.sub(r"[!！]", "。" if plan["lang"] == "zh" else ".", str(item.get("why", "")).strip())
-        c["why"] = drop_open_claim(why) if c.get("open_now") is not True else why
+        c["why"] = (drop_open_claim(why) if c.get("open_now") is not True else why) or code_why(c, plan["lang"] == "zh")
         if c["name"] not in [p["name"] for p in picks]:
             picks.append(c)
+    # The model sometimes stops at one place when others fit as well. Add the next best candidate, with a
+    # reason made only from its own facts, so the user has a choice and the walk button means something.
+    if len(picks) == 1 and len(cands) >= 2:
+        zh = plan["lang"] == "zh"
+        rest = [c for c in cands if c["name"] != picks[0]["name"] and code_why(c, zh)]
+        if rest:
+            picks.append(dict(rest[0], why=code_why(rest[0], zh)))
     if not picks:  # model unavailable: open + well-reviewed first, honest default text
         ranked = sorted(cands, key=lambda c: ((c["open_now"] is True),
                                               (c.get("rating") or 0) * math.log((c.get("reviews") or 1) + 1)),
@@ -444,8 +470,8 @@ def events_lines(picks: list[dict], plan: dict) -> list[str]:
              else "I can't see event calendars, so here are the websites they list on Google, for dates and booking:"]
     sites = [f"• {p['name']}：{p['website']}" if zh else f"• {p['name']}: {p['website']}"
              for p in picks if p.get("website")]
-    return lines + sites if sites else ["", "这几家在 Google 上没有官网，活动信息可以到店问问。" if zh
-                                        else "None of these list a website on Google: ask in the shop about events."]
+    return lines + sites if sites else ["", (("这家" if len(picks) == 1 else "这几家") + "在 Google 上没有登记网站，活动信息可以到店问问。") if zh
+                                        else ("It lists no website on Google" if len(picks) == 1 else "None of these list a website on Google") + ": ask in the shop about events."]
 
 
 def format_picks(reply: str, picks: list[dict], plan: dict) -> str:
@@ -671,7 +697,7 @@ def book_meta(title: str) -> dict | None:
     return None
 
 
-STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b", re.I)
+STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay|gate|terrace|crescent|hill|close|way|green|yard|walk|embankment|gardens)\b", re.I)
 
 
 def find_place(query: str, centre: dict | None = None) -> dict | None:
