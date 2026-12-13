@@ -5,180 +5,318 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PaperIsle Guide</title>
 <meta name="description" content="An ASI:One agent that finds a real, independent place to read, study or think, anywhere in the world.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#1c1113; --panel:#3a3a3a; --panel2:#444444; --line:#565151; --wine:#8f2a2e; --wine2:#a8383b;
-          --cream:#f4ecd8; --ink:#f1e9dc; --soft:#b9aea3; --dark:#2b2526; }
-  * { box-sizing: border-box; }
-  body { margin:0; color:var(--ink); background: linear-gradient(180deg, #2a1215 0%, var(--bg) 420px) var(--bg);
-         font:17px/1.7 Georgia, "Iowan Old Style", "Times New Roman", serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 0 22px 80px; }
-  .hero { background: radial-gradient(circle at 85% 30%, #a23a3d 0, var(--wine) 45%, #6f1f24 100%);
-          border-radius: 0 0 22px 22px; padding: 46px 30px 38px; margin: 0 -22px 8px; position:relative; overflow:hidden; }
-  .seal { position:absolute; right:22px; top:22px; width:124px; height:81px;
-          background:url(logo.png) no-repeat center / contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,.25));
-        }
-  .tag { font:600 12px/1 system-ui, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#f0cfc4; }
-  h1 { font-size: clamp(32px, 6vw, 50px); line-height:1.2; margin:16px 0 12px; font-weight:600; color:#fff; padding-right:120px; }
-  h2 { font-size: 23px; margin: 52px 0 14px; font-weight:600; }
-  h2 small { display:block; font:600 12px system-ui, sans-serif; letter-spacing:.14em; color:var(--wine2); margin-bottom:4px; }
-  .lead { font-size: 19px; color:#f6e6df; max-width: 620px; margin:0; }
-  .cta { display:inline-block; margin:26px 12px 0 0; padding:12px 22px; border-radius:10px; text-decoration:none;
-         font:600 15px system-ui, sans-serif; }
-  .cta.main { background:var(--cream); color:var(--wine); }
-  .cta.alt { border:1px solid rgba(244,236,216,.6); color:var(--cream); }
-  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
-  .card b { display:block; margin-bottom:4px; }
-  .card p { margin:0; color:var(--soft); font-size:15.5px; }
-  .chat { background:var(--cream); color:#2c2422; border-radius:16px; padding:20px; }
-  .msg { border-radius:12px; padding:12px 16px; margin:10px 0; font:15.5px/1.6 system-ui, "PingFang SC", sans-serif;
-         white-space:pre-wrap; }
-  .me { background:var(--wine); color:#fff; margin-left:18%; }
-  .bot { background:#fffaf0; border:1px solid #e3d8c0; margin-right:8%; }
-  .pcards { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin:10px 8% 10px 0; }
-  .pcard { background:#fff; border:1px solid #e3d8c0; border-radius:14px; padding:16px; font:15px/1.5 system-ui, sans-serif;
-           box-shadow:0 1px 3px rgba(60,40,30,.08); }
-  .pcard.wide { margin:10px 8% 10px 0; }
-  .pcard b { display:block; font-size:16.5px; margin:4px 0; }
-  .pcard small { display:block; color:#7b6f66; font-size:13px; margin-bottom:6px; }
-  .pcard p { margin:4px 0 8px; color:#4a403b; }
-  .pcard p.sec { font-size:13.5px; color:#7b6f66; }
-  .badge { display:inline-block; font:600 12.5px/1 system-ui, sans-serif; padding:5px 9px; border-radius:99px; margin:2px 6px 6px 0; }
-  .badge.info { background:#e4ecf7; color:#27507f; } .badge.ok { background:#dff3df; color:#256b2c; }
-  .badge.warn { background:#fbe9cf; color:#8a5a12; }
-  .btn { display:block; text-align:center; margin-top:8px; padding:9px; border-radius:9px; background:var(--wine); color:#fff;
-         font:600 14px system-ui, sans-serif; }
-  .tap { text-align:right; margin:12px 0 4px; font:13px system-ui, sans-serif; color:#7b6f66; }
-  .shot { display:block; width:100%; max-width:560px; border-radius:14px; border:1px solid var(--line); }
-  .note { font:13.5px system-ui, sans-serif; color:var(--soft); margin-top:10px; }
-  .chat .note { color:#7b6f66; }
-  ol.flow { list-style:none; padding:0; counter-reset:n; }
-  ol.flow li { counter-increment:n; position:relative; margin:0; padding:0 0 18px 44px; border-left:1px solid var(--line);
-               margin-left:14px; }
-  ol.flow li::before { content:counter(n); position:absolute; left:-14px; top:0; width:28px; height:28px; border-radius:50%;
-               background:var(--wine); color:#fff; font:600 14px/28px system-ui, sans-serif; text-align:center; }
-  ol.flow li:last-child { border-left-color:transparent; }
-  code { background:var(--dark); padding:2px 6px; border-radius:6px; font-size:13.5px; word-break:break-all; }
-  ul.try { list-style:none; padding:0; } ul.try li { margin:8px 0; padding:11px 14px; background:var(--panel);
-         border:1px dashed var(--line); border-radius:10px; font:15.5px system-ui, "PingFang SC", sans-serif; }
-  footer { margin-top:60px; padding-top:20px; border-top:1px solid var(--line); color:var(--soft);
-           font:14px/1.7 system-ui, sans-serif; }
-  a { color:#e58d86; }
+  :root { --bg:#170d0f; --bg2:#211215; --rule:rgba(244,236,216,.13); --rule2:rgba(244,236,216,.07);
+          --wine:#8f2a2e; --wine2:#b8474a; --rose:#f0b9a8; --cream:#f4ecd8; --paper:#fbf6e9; --ink:#f1e9dc;
+          --soft:#b3a79c; --text:#2c2422; --mut:#7b6f66;
+          --serif:"Instrument Serif", "Iowan Old Style", Georgia, serif; --sans:Inter, system-ui, "PingFang SC", sans-serif; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 var(--sans); -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  /* the page sits on a ruled sheet: two hairline rails and a faint column grid */
+  .sheet { max-width:1120px; margin:0 auto; border-left:1px solid var(--rule); border-right:1px solid var(--rule);
+           background:linear-gradient(90deg, var(--rule2) 1px, transparent 1px) 0 0 / 25% 100%; }
+  section, header, footer { padding:0 34px; border-bottom:1px solid var(--rule); position:relative; }
+  .kicker { font:500 11.5px/1 var(--sans); letter-spacing:.2em; text-transform:uppercase; color:var(--rose); }
+  h1, h2 { font-family:var(--serif); font-weight:400; margin:0; letter-spacing:-.01em; }
+  h2 { font-size:clamp(34px, 4.6vw, 54px); line-height:1.04; }
+  em { font-style:italic; color:var(--rose); }
+  .lede { color:var(--soft); max-width:520px; margin:14px 0 0; }
+
+  /* nav */
+  header { display:flex; align-items:center; justify-content:space-between; height:70px; }
+  .brand { display:flex; align-items:center; gap:12px; text-decoration:none; font:400 24px/1 var(--serif); }
+  .brand img { height:38px; width:auto; }
+  nav a { margin-left:22px; text-decoration:none; font-size:14px; color:var(--soft); }
+  nav a:hover { color:var(--cream); }
+  nav a.pill { color:var(--bg); background:var(--cream); padding:9px 16px; border-radius:99px; font-weight:600; }
+
+  /* hero */
+  .hero { text-align:center; padding:96px 34px 104px; overflow:hidden;
+          background:radial-gradient(60% 55% at 50% 38%, rgba(143,42,46,.55), transparent 70%); }
+  .hero h1 { font-size:clamp(50px, 9vw, 112px); line-height:.94; margin:22px auto 0; max-width:780px; }
+  .hero p.sub { color:#dccfc4; max-width:500px; margin:24px auto 0; font-size:17px; }
+  .ask { display:flex; align-items:center; gap:10px; max-width:520px; margin:34px auto 0; padding:7px 7px 7px 22px;
+         background:var(--paper); border-radius:99px; box-shadow:0 18px 50px rgba(0,0,0,.45); text-decoration:none; }
+  .ask span.q { flex:1; text-align:left; color:var(--text); font-size:15.5px; white-space:nowrap; overflow:hidden; min-height:1.65em; }
+  .ask span.q::after { content:""; display:inline-block; width:1px; height:1.05em; background:var(--wine); margin-left:2px;
+                       vertical-align:-3px; animation:blink 1s steps(1) infinite; }
+  .ask b { background:var(--wine); color:#fff; font:600 14px/1 var(--sans); padding:13px 18px; border-radius:99px; white-space:nowrap; }
+  .ask:hover b { background:var(--wine2); }
+  .under { margin-top:14px; font-size:13px; color:var(--soft); }
+  .under a { color:var(--cream); }
+  @keyframes blink { 50% { opacity:0; } }
+
+  /* paper cards (the agent's real card shapes), also used as floating pieces in the hero */
+  .p { background:var(--paper); color:var(--text); border-radius:16px; padding:14px 16px; text-align:left;
+       font:14px/1.45 var(--sans); box-shadow:0 14px 40px rgba(0,0,0,.4); }
+  .p b { display:block; font:400 21px/1.15 var(--serif); margin:2px 0 6px; }
+  .p small { display:block; color:var(--mut); font-size:12px; letter-spacing:.04em; }
+  .p p { margin:4px 0 8px; color:#4a403b; }
+  .p p.sec { font-size:12.5px; color:var(--mut); }
+  .b { display:inline-block; font:600 11.5px/1 var(--sans); padding:5px 9px; border-radius:99px; margin:2px 5px 4px 0; }
+  .b.i { background:#e4ecf7; color:#27507f; } .b.ok { background:#dff3df; color:#256b2c; } .b.w { background:#fbe5c6; color:#8a5a12; }
+  .btn { display:block; text-align:center; margin-top:8px; padding:9px; border-radius:10px; background:var(--wine); color:#fff;
+         font:600 13px/1.2 var(--sans); }
+  .float { position:absolute; width:214px; animation:bob 7s ease-in-out infinite; }
+  .f1 { left:3%; top:92px; --r:-7deg; } .f2 { right:3%; top:70px; --r:6deg; animation-delay:-2s; }
+  .f3 { left:6%; bottom:64px; --r:5deg; animation-delay:-4s; } .f4 { right:5%; bottom:84px; --r:-5deg; animation-delay:-1s; }
+  @keyframes bob { 0%,100% { transform:rotate(var(--r)) translateY(0); } 50% { transform:rotate(var(--r)) translateY(-10px); } }
+
+  /* numbers */
+  .nums { display:grid; grid-template-columns:repeat(4, 1fr); padding:0; }
+  .nums div { padding:30px 34px; border-right:1px solid var(--rule); }
+  .nums div:last-child { border-right:0; }
+  .nums b { display:block; font:400 62px/1 var(--serif); color:var(--cream); }
+  .nums span { font-size:13.5px; color:var(--soft); }
+
+  .pad { padding-top:84px; padding-bottom:84px; }
+  .head { display:grid; grid-template-columns:1fr 1fr; gap:34px; align-items:end; margin-bottom:38px; }
+  .head .lede { margin:0; justify-self:end; }
+
+  /* bento */
+  .bento { display:grid; grid-template-columns:repeat(6, 1fr); gap:12px; }
+  .t { grid-column:span 2; background:var(--bg2); border:1px solid var(--rule); border-radius:18px; padding:22px; min-height:168px;
+       display:flex; flex-direction:column; justify-content:flex-end; transition:border-color .2s, transform .2s; }
+  .t:hover { border-color:rgba(240,185,168,.5); transform:translateY(-2px); }
+  .t.s3 { grid-column:span 3; } .t.s4 { grid-column:span 4; }
+  .t.wine { background:linear-gradient(140deg, #a8383b, #6f1f24); border-color:transparent; }
+  .t.cream { background:var(--paper); color:var(--text); border-color:transparent; }
+  .t h3 { font:400 27px/1.1 var(--serif); margin:0 0 6px; }
+  .t p { margin:0; font-size:14.5px; color:var(--soft); }
+  .t.wine p { color:#f3d8d0; } .t.cream p { color:#5d524c; }
+  .t .top { margin-bottom:auto; padding-bottom:18px; }
+  .quote { font:italic 400 30px/1.12 var(--serif); color:var(--cream); }
+
+  /* the conversation */
+  .talk { display:grid; grid-template-columns:5fr 7fr; gap:34px; align-items:start; }
+  .steps { position:sticky; top:24px; list-style:none; margin:0; padding:0; counter-reset:n; }
+  .steps li { counter-increment:n; padding:16px 0 16px 44px; border-top:1px solid var(--rule); position:relative; color:var(--soft); font-size:14.5px; }
+  .steps li::before { content:"0" counter(n); position:absolute; left:0; top:15px; font:400 22px/1 var(--serif); color:var(--rose); }
+  .steps li b { display:block; color:var(--cream); font:400 22px/1.15 var(--serif); margin-bottom:2px; }
+  .chat { background:var(--cream); border-radius:22px; padding:20px; color:var(--text); }
+  .msg { border-radius:14px; padding:11px 15px; margin:10px 0; font-size:14.5px; }
+  .me { background:var(--wine); color:#fff; margin-left:22%; }
+  .bot { background:#fffaf0; border:1px solid #e3d8c0; margin-right:10%; }
+  .chat .p { box-shadow:0 1px 3px rgba(60,40,30,.1); border:1px solid #e3d8c0; background:#fff; margin:10px 10% 10px 0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-right:10%; } .two .p { margin:0; }
+  .tap { text-align:right; margin:14px 0 4px; font-size:12.5px; color:var(--mut); }
+  .note { font-size:13px; color:var(--soft); margin-top:14px; }
+  .chat .note { color:var(--mut); }
+
+  .shotwrap { display:grid; grid-template-columns:7fr 5fr; gap:34px; align-items:center; }
+  .shot { width:100%; border-radius:18px; border:1px solid var(--rule); transform:rotate(-1.5deg); box-shadow:0 30px 70px rgba(0,0,0,.5); }
+
+  /* how it works: ruled rows */
+  .rows { border-top:1px solid var(--rule); }
+  .row { display:grid; grid-template-columns:70px 250px 1fr; gap:20px; padding:20px 0; border-bottom:1px solid var(--rule); align-items:baseline; }
+  .row i { font:400 22px/1 var(--serif); color:var(--rose); font-style:normal; }
+  .row b { font:400 25px/1.1 var(--serif); color:var(--cream); }
+  .row span { color:var(--soft); font-size:14.5px; }
+
+  .chips { display:flex; flex-wrap:wrap; gap:10px; }
+  .chips a { text-decoration:none; padding:12px 18px; border:1px solid var(--rule); border-radius:99px; font-size:14.5px; color:var(--cream);
+             transition:background .2s, color .2s; }
+  .chips a:hover { background:var(--cream); color:var(--bg); }
+  .end { text-align:center; padding:110px 34px; background:radial-gradient(50% 70% at 50% 100%, rgba(143,42,46,.6), transparent 70%); }
+  .end h2 { font-size:clamp(44px, 7vw, 86px); }
+  .end .ask { max-width:330px; padding-left:7px; justify-content:center; background:transparent; box-shadow:none; }
+  footer { border-bottom:0; padding:28px 34px 44px; font-size:13px; color:var(--soft); line-height:1.8; }
+  footer a { color:var(--rose); }
+  code { background:rgba(244,236,216,.08); padding:2px 6px; border-radius:6px; font-size:12px; word-break:break-all; }
+
+  .rise { opacity:0; transform:translateY(18px); transition:opacity .7s ease, transform .7s ease; }
+  .rise.in { opacity:1; transform:none; }
+  @media (max-width:1000px) { .float { display:none; } }
+  @media (max-width:820px) {
+    section, header, footer { padding-left:20px; padding-right:20px; } .sheet { background:none; }
+    nav a:not(.pill) { display:none; } .hero { padding:64px 20px 72px; }
+    .nums { grid-template-columns:1fr 1fr; } .nums div { padding:22px 20px; border-bottom:1px solid var(--rule); } .nums div:nth-child(2n) { border-right:0; }
+    .head, .talk, .shotwrap { grid-template-columns:1fr; } .head .lede { justify-self:start; }
+    .t, .t.s3, .t.s4 { grid-column:span 6; min-height:0; } .steps { position:static; }
+    .row { grid-template-columns:40px 1fr; } .row span { grid-column:2; } .two { grid-template-columns:1fr; }
+    .ask b { padding:13px 14px; }
+  }
+  @media (prefers-reduced-motion:reduce) { .float, .ask span.q::after { animation:none; } .rise { opacity:1; transform:none; transition:none; } html { scroll-behavior:auto; } }
 </style>
 </head>
 <body>
-<main>
-  <section class="hero">
-  <div class="seal" role="img" aria-label="PaperIsle logo"></div>
-  <div class="tag">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
-  <h1>In the city,<br>find an island of paper</h1>
-  <p class="tag" style="margin:0 0 12px">PaperIsle Guide</p>
-  <p class="lead">Find a real, independent place to read, study or think — anywhere in the world, in one message.
-  It tells you if it's open right now, what real reviews say about plugs and noise, and walks you there.</p>
-  <a class="cta main" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Chat with it on ASI:One</a>
-  <a class="cta alt" href="https://github.com/ada-lc826/paperisle-guide">Source on GitHub</a>
+<div class="sheet">
+
+  <header>
+    <a class="brand" href="#top"><img src="logo.png" alt="PaperIsle logo">PaperIsle Guide</a>
+    <nav>
+      <a href="#talk">The conversation</a><a href="#ask">What to ask</a><a href="#how">How it works</a>
+      <a href="https://github.com/ada-lc826/paperisle-guide">GitHub</a>
+      <a class="pill" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Open in ASI:One</a>
+    </nav>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="p float f1" aria-hidden="true"><small>PaperIsle picks</small><b>Brunswick Bookshop</b><span class="b i">★ 4.6</span><span class="b ok">Open now</span><span class="btn">Make it a walk</span></div>
+    <div class="p float f2" aria-hidden="true"><small>Surprise route · London</small><b>Get to Leicester Square</b><span class="b w">Sealed</span><span class="btn">I'm here, open it</span></div>
+    <div class="p float f3" aria-hidden="true"><small>Your walk · 2 stops</small><b>1. Brunswick Bookshop</b><span class="b i">↓ 4 min walk to the next stop</span><b>2. Judd Books</b></div>
+    <div class="p float f4" aria-hidden="true"><small>Shibuya, Tokyo</small><b>Shibuya Central Library</b><span class="b i">★ 4.2</span><span class="b ok">Free entry</span></div>
+
+    <div class="kicker">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
+    <h1>In the city, find an <em>island of paper.</em></h1>
+    <p class="sub">One message finds a real, independent place to read, study or think, anywhere in the world: open right now, with what reviews say about plugs and noise, and a walk to get there.</p>
+    <a class="ask" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">
+      <span class="q" id="q">A quiet independent bookshop near Bloomsbury</span><b>Ask on ASI:One</b>
+    </a>
+    <div class="under">The agent lives inside ASI:One chat (free sign-in). No account? <a href="#talk">Read a real conversation below.</a></div>
   </section>
 
-  <h2><small>Pain points</small>The problem</h2>
-  <div class="grid">
-    <div class="card"><b>"Can I bring my laptop? Any plugs?"</b><p>Cafés block sockets, drop wifi or ban laptops. You find out after buying the drink.</p></div>
-    <div class="card"><b>"Is it open, can I stay?"</b><p>Recommendation lists go stale. Places close early or set time limits.</p></div>
-    <div class="card"><b>"I don't want to pay to sit."</b><p>Libraries are free third places, yet never show up in a café search.</p></div>
-    <div class="card"><b>Chains everywhere</b><p>Map searches bury independent bookshops under the big names.</p></div>
-  </div>
-  <p class="note">From Xiaohongshu threads with 1,000+ comments and London café guides.</p>
+  <section class="nums">
+    <div><b>15</b><span>versions shipped in two days, each one from a test run or a tester's note</span></div>
+    <div><b>5</b><span>live sources: Google Places, Google Routes, Wikipedia, Open Library, ASI:One</span></div>
+    <div><b>5</b><span>kinds of card you can tap: picks, walk, book walk, sealed route, reveal</span></div>
+    <div><b>2–7<small style="font-size:26px"> s</small></b><span>per reply in our test runs on 12 Dec 2026; a tap answers in under a second</span></div>
+  </section>
 
-  <h2><small>Ask the guide</small>Cards, not a wall of text</h2>
-  <div class="chat">
-    <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
-    <div class="msg bot">Brunswick Bookshop offers a peaceful environment for reading, while Judd Books provides a quiet atmosphere with plugs and wifi.</div>
-    <div class="pcards">
-      <div class="pcard">
-        <b>Brunswick Bookshop</b>
-        <p>Reviews describe it as a well-organized, peaceful bookstore where you can spend time at your own pace.</p>
-        <span class="badge info">★ 4.6</span><span class="badge ok">Open now</span>
-        <p class="sec">Open now · today 10:00 AM – 7:00 PM · Reviews mention: quiet, busy or loud at times · Unit 18, The Brunswick Centre</p>
-        <span class="btn">Make it a walk</span>
+  <section class="pad rise">
+    <div class="head">
+      <div><div class="kicker">The problem</div><h2 style="margin-top:14px">You find out <em>after</em> buying the drink.</h2></div>
+      <p class="lede">Collected from Xiaohongshu threads with 1,000+ comments and London café guides. The same four complaints keep coming back.</p>
+    </div>
+    <div class="bento">
+      <div class="t s3"><div class="top quote">“Can I bring my laptop? Any plugs?”</div><p>Cafés block sockets, drop the wifi or ban laptops, and nobody tells you at the door.</p></div>
+      <div class="t s3 wine"><div class="top quote">“Is it open? Can I stay?”</div><p>Recommendation lists go stale. Places close early or set a time limit.</p></div>
+      <div class="t s3 cream"><div class="top quote" style="color:var(--wine)">“I don't want to pay to sit.”</div><p>Libraries are free third places, yet they never show up in a café search.</p></div>
+      <div class="t s3"><div class="top quote">Chains, everywhere.</div><p>Map searches bury independent bookshops under the big names.</p></div>
+    </div>
+  </section>
+
+  <section class="pad rise" id="talk">
+    <div class="head">
+      <div><div class="kicker">The conversation</div><h2 style="margin-top:14px">Cards, not a <em>wall of text.</em></h2></div>
+      <p class="lede">One typed sentence, then three taps. This is the agent's real output from a test on 12 Dec 2026, redrawn here without the photos.</p>
+    </div>
+    <div class="talk">
+      <ol class="steps">
+        <li><b>Ask in your own words</b>Any city, any language. It works out where you are and what you plan to do there.</li>
+        <li><b>Tap “Make it a walk”</b>Your picks become one route, each leg with a real walking time.</li>
+        <li><b>Tap “Now surprise me”</b>It seals a destination and tells you only the nearest station.</li>
+        <li><b>Tap “I'm here, open it”</b>The place is revealed when you arrive. Replies took 3.5 s, 2.0 s, 3.6 s and 1.1 s.</li>
+      </ol>
+      <div class="chat">
+        <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
+        <div class="msg bot">Brunswick Bookshop offers a peaceful environment for reading, while Judd Books provides a quiet atmosphere with plugs and wifi.</div>
+        <div class="two">
+          <div class="p"><b>Brunswick Bookshop</b><p>Reviews describe it as a well-organized, peaceful bookstore where you can spend time at your own pace.</p>
+            <span class="b i">★ 4.6</span><span class="b ok">Open now</span>
+            <p class="sec">Today 10:00 AM – 7:00 PM · Reviews mention: quiet, busy or loud at times · Unit 18, The Brunswick Centre</p><span class="btn">Make it a walk</span></div>
+          <div class="p"><b>Judd Books</b><p>Reviews mention it is quiet and suitable for laptops, a good spot for reading in a calm academic setting.</p>
+            <span class="b i">★ 4.7</span><span class="b ok">Open now</span>
+            <p class="sec">Today 11:00 AM – 7:00 PM · Reviews mention: laptop / plugs / wifi, quiet · 82 Marchmont St</p><span class="btn">Make it a walk</span></div>
+        </div>
+        <div class="tap">tapped “Make it a walk”</div>
+        <div class="p"><small>Your walk · 2 stops · about 4 min on foot</small><b>1. Brunswick Bookshop</b><span class="b i">↓ 4 min walk to the next stop</span><b>2. Judd Books</b><span class="btn">Now surprise me</span></div>
+        <div class="tap">tapped “Now surprise me”</div>
+        <div class="p"><small>Surprise route · The destination is revealed on arrival</small><span class="b w">Sealed</span><p><i>An independent place to read; reviews mention quiet.</i></p><b>Get to the station: Leicester Square</b><p class="sec">Then about a 2 min walk, heading south</p><span class="btn">I'm here, open it</span></div>
+        <div class="tap">tapped “I'm here, open it”</div>
+        <div class="p"><small>Opened · Your destination</small><b>Watkins Books</b><span class="b i">★ 4.8</span><span class="b ok">Open now</span><p class="sec">Today 11:00 AM – 6:30 PM · 19-21 Cecil Ct, London</p><span class="btn">Draw another</span></div>
       </div>
-      <div class="pcard">
-        <b>Judd Books</b>
-        <p>Reviews mention it is quiet and suitable for laptops, a good spot for reading in a calm academic setting.</p>
-        <span class="badge info">★ 4.7</span><span class="badge ok">Open now</span>
-        <p class="sec">Open now · today 11:00 AM – 7:00 PM · Reviews mention: laptop / plugs / wifi, quiet · 82 Marchmont St</p>
-        <span class="btn">Make it a walk</span>
-      </div>
     </div>
-    <div class="tap">tapped “Make it a walk”</div>
-    <div class="pcard wide">
-      <small>Your walk · 2 stops · about 4 min on foot</small>
-      <b>1. Brunswick Bookshop</b>
-      <span class="badge info">4 min walk</span>
-      <b>2. Judd Books</b>
-      <span class="btn">Now surprise me</span>
+  </section>
+
+  <section class="pad rise">
+    <div class="shotwrap">
+      <img class="shot" src="card.jpg" alt="A PaperIsle Guide place card in ASI:One: a photo of Daunt Books Notting Hill, its rating, an Open now badge, today's hours and a Make it a walk button">
+      <div><div class="kicker">In ASI:One</div><h2 style="margin-top:14px">What it looks like <em>in the chat.</em></h2>
+        <p class="lede">A screenshot from ASI:One on 12 Dec 2026. The photo, rating and hours come live from Google Places. The button sends the next request for you.</p></div>
     </div>
-    <div class="tap">tapped “Now surprise me”</div>
-    <div class="pcard wide">
-      <small>Surprise route · The destination is revealed on arrival</small>
-      <span class="badge warn">Sealed</span>
-      <p><i>An independent place to read; reviews mention quiet.</i></p>
-      <b>Get to the station: Leicester Square</b>
-      <p class="sec">Then about a 2 min walk, heading south</p>
-      <span class="btn">I'm here, open it</span>
+  </section>
+
+  <section class="pad rise" id="ask">
+    <div class="head">
+      <div><div class="kicker">What to ask</div><h2 style="margin-top:14px">Nine things it does, <em>one chat.</em></h2></div>
+      <p class="lede">Every tile is a sentence you can type. Ask in English or Chinese, Simplified or Traditional, and it answers in kind.</p>
     </div>
-    <div class="tap">tapped “I'm here, open it”</div>
-    <div class="pcard wide">
-      <small>Opened · Your destination</small>
-      <b>Watkins Books</b>
-      <span class="badge info">★ 4.8</span><span class="badge ok">Open now</span>
-      <p class="sec">Open now · today 11:00 AM – 6:30 PM · 19-21 Cecil Ct, London</p>
-      <span class="btn">Draw another</span>
+    <div class="bento">
+      <div class="t s4 wine"><div class="top"><span class="b ok">Open now</span><span class="b i">★ 4.7</span><span class="b ok">Free entry</span></div><h3>Find a place, anywhere</h3><p>Two or three independent bookshops, libraries or cafés in any city, with open-now status and today's hours.</p></div>
+      <div class="t"><div class="top"><span class="b w">Reviews: time limit</span><span class="b w">Reviews: no-laptop rule</span></div><h3>Heads-up badges</h3><p>If reviews mention a time limit or a no-laptop rule, the card says so, and laptop users see those places last.</p></div>
+      <div class="t"><h3>Read, laptop or chat</h3><p>It reads what you plan to do, and shows what reviews say about plugs, wifi and noise.</p></div>
+      <div class="t"><h3>Free mode</h3><p>Say “free” and it only suggests places that cost nothing to enter.</p></div>
+      <div class="t"><div class="top"><span class="b i">Good for groups</span></div><h3>Going with friends</h3><p>Mention the group and it prefers places with room to sit together.</p></div>
+      <div class="t s3 cream"><div class="top"><span class="b i">↓ 4 min walk to the next stop</span></div><h3>Make it a walk</h3><p>Orders your picks into one route with real walking times and a Google Maps link. Give a start time for a timed plan that warns you if a stop will be closed.</p></div>
+      <div class="t s3"><div class="top quote">“A Mrs Dalloway walk in London”</div><h3>Walk a book</h3><p>A literary walk from any book. Every link to the book is quoted from Wikipedia and checked in code.</p></div>
+      <div class="t s4"><div class="top"><span class="b w">Sealed</span></div><h3>Surprise route</h3><p>It seals a destination, tells you only the nearest station and the way from it, and reveals the place when you arrive.</p></div>
+      <div class="t wine"><h3>Tap, don't type</h3><p>Replies arrive as cards. Buttons do the next step.</p></div>
     </div>
-    <div class="note">Actual agent output from a test on 12 Dec 2026, redrawn here without the photos. Replies took 3.5 s, 2.0 s, 3.6 s and 1.1 s.</div>
-  </div>
+  </section>
 
-  <h2><small>In ASI:One</small>What it looks like in the chat</h2>
-  <img class="shot" src="card.jpg" alt="A PaperIsle Guide place card in ASI:One: a photo of Daunt Books Notting Hill, its rating, an Open now badge, today's hours and a Make it a walk button">
-  <p class="note">Screenshot from ASI:One on 12 Dec 2026. Photos, ratings and hours come live from Google Places.</p>
+  <section class="pad rise" id="how">
+    <div class="head">
+      <div><div class="kicker">Under the hood</div><h2 style="margin-top:14px">Code owns the facts. <em>The model only judges.</em></h2></div>
+      <p class="lede">Hours, addresses, ratings and minutes are never written by the model. It reads your request and chooses from numbered candidates.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><i>01</i><b>Understands</b><span>Where you are, what you will do there, alone or with friends, free or not. The ASI:One model (asi1-mini) turns the sentence into a plan.</span></div>
+      <div class="row"><i>02</i><b>Searches live places</b><span>Google Places, worldwide. Chains are dropped in code.</span></div>
+      <div class="row"><i>03</i><b>Reads the facts</b><span>Open now, today's hours, free entry, and what reviews say about laptops, plugs, noise and time limits, matched in code.</span></div>
+      <div class="row"><i>04</i><b>Picks two or three</b><span>The model chooses by number and writes one sentence on why each fits.</span></div>
+      <div class="row"><i>05</i><b>Makes it a walk</b><span>Real walking and public-transport times from Google Routes, and a timed plan from when you set off.</span></div>
+      <div class="row"><i>06</i><b>Checks the book</b><span>For literary walks, each link to the book must be a quote found in Wikipedia; each place is verified on Google Maps.</span></div>
+      <div class="row"><i>07</i><b>Answers with cards</b><span>ASI:One interactive cards carry the photo, badges and buttons. A tap comes back to the agent as the next request.</span></div>
+    </div>
+  </section>
 
-  <h2><small>Features</small>What you can ask for</h2>
-  <div class="grid">
-    <div class="card"><b>Find a place, anywhere</b><p>2–3 independent bookshops, libraries or cafés in any city, with open-now status and today's hours.</p></div>
-    <div class="card"><b>Read, laptop or chat</b><p>It reads what you plan to do, and shows what real reviews say about plugs, wifi, noise and time limits.</p></div>
-    <div class="card"><b>Free mode</b><p>Say "free" and it only suggests places that cost nothing to enter, such as libraries and museums.</p></div>
-    <div class="card"><b>Make it a walk</b><p>Orders your picks into one route with real walking times and a Google Maps link.</p></div>
-    <div class="card"><b>Leave at 3pm</b><p>Give a start time and get a timed plan: walk or transit per leg, how long to stay, and a warning if a stop will be closed.</p></div>
-    <div class="card"><b>Walk a book</b><p>A literary walk from any book. Every link to the book is quoted from Wikipedia and checked in code.</p></div>
-    <div class="card"><b>Surprise route</b><p>It seals a destination, tells you only the nearest station and the way from it, and reveals the place when you arrive.</p></div>
-    <div class="card"><b>Tap, don't type</b><p>Replies arrive as ASI:One cards with a photo, rating and open-now badge. Buttons do the next step for you.</p></div>
-    <div class="card"><b>English and Chinese</b><p>Ask in either language and it answers in the same one.</p></div>
-  </div>
+  <section class="pad rise">
+    <div class="kicker">Try these</div>
+    <h2 style="margin:14px 0 26px">Copy one, <em>paste it in.</em></h2>
+    <div class="chips">
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Somewhere free to study with my laptop in Shibuya, Tokyo</a>
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Surprise route in London</a>
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">A Sherlock Holmes walk in London</a>
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">Somewhere to study with three friends near King's Cross</a>
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">上海静安区找个安静的独立书店</a>
+      <a href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">I have 2 hours in the Marais, Paris: a bookshop then a café</a>
+    </div>
+  </section>
 
-  <h2><small>Under the hood</small>How it works</h2>
-  <ol class="flow">
-    <li><b>Understands</b> where you are, what you'll do there (read / laptop / chat), mood, free or not — the ASI:One model (asi1-mini).</li>
-    <li><b>Searches live places</b> worldwide with Google Places, and <b>drops chains in code</b>.</li>
-    <li><b>Reads the facts for you:</b> open now, today's hours, free entry, and what reviews say about laptops, plugs, wifi, noise and time limits — matched in code, never guessed.</li>
-    <li><b>Picks 2–3</b> with one honest sentence each. The model only judges; code owns the facts.</li>
-    <li><b>Makes it a walk</b> with real walking and public-transport times (Google Routes), and a timed plan from when you set off.</li>
-    <li><b>Literary walks from a book:</b> every link to the book must be quoted from Wikipedia and is checked in code; every place is verified on Google Maps.</li>
-    <li><b>Answers with cards:</b> ASI:One interactive cards carry the photo, badges and buttons; a tap comes back to the agent as the next request.</li>
-    <li><b>Surprise route:</b> a random independent place that is open now, the nearest station from live Google data, and a reveal when you say you have arrived.</li>
-  </ol>
-
-  <h2><small>Prompts</small>Try these</h2>
-  <ul class="try">
-    <li>Somewhere free to study with my laptop in Shibuya, Tokyo</li>
-    <li>Surprise route in London → then tap "I'm here, open it"</li>
-    <li>I have 2 hours in the Marais, Paris — a bookshop then a café</li>
-    <li>A Mrs Dalloway walk in London → then: 3pm</li>
-  </ul>
+  <section class="end">
+    <div class="kicker">PaperIsle Guide</div>
+    <h2 style="margin-top:16px">Go and <em>read somewhere.</em></h2>
+    <a class="ask" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s"><b>Chat with it on ASI:One</b></a>
+  </section>
 
   <footer>
-    Agent address: <code>agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s</code> · handle <code>@paperisle-guide</code><br>
-    Built 12 Dec 2026 at Merry Shipmas London on Fetch.ai uAgents, Agentverse and ASI:One.
+    Agent address: <code>agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s</code> · handle <code>@paperisle-guide</code> ·
+    <a href="https://github.com/ada-lc826/paperisle-guide">source on GitHub</a><br>
+    Built from 12 Dec 2026 at Merry Shipmas London on Fetch.ai uAgents, Agentverse and ASI:One.
     The curation idea comes from my earlier project <a href="https://paperisle.org">PaperIsle</a>; the agent code is new.
     This page is only a showcase: the whole experience runs inside ASI:One chat.
   </footer>
-</main>
+</div>
+
+<script>
+  // The hero's ask bar types real prompts the agent answers.
+  (function () {
+    var el = document.getElementById("q");
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var list = ["A quiet independent bookshop near Bloomsbury", "Somewhere free to study in Shibuya", "Surprise route in London",
+                "A Sherlock Holmes walk in London", "上海静安区找个安静的独立书店"];
+    if (!el || still) return;
+    var i = 0, n = list[0].length, dir = -1, wait = 40;
+    setInterval(function () {
+      if (wait > 0) { wait--; return; }
+      n += dir; el.textContent = list[i].slice(0, n);
+      if (n === 0) { dir = 1; i = (i + 1) % list.length; }
+      else if (n === list[i].length) { dir = -1; wait = 45; }
+    }, 45);
+  })();
+  // Sections rise in as they enter the view.
+  (function () {
+    var els = document.querySelectorAll(".rise");
+    if (!("IntersectionObserver" in window)) { els.forEach(function (e) { e.classList.add("in"); }); return; }
+    var io = new IntersectionObserver(function (xs) { xs.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add("in"); io.unobserve(x.target); } }); }, { threshold: 0.08 });
+    els.forEach(function (e) { io.observe(e); });
+  })();
+</script>
 </body>
 </html>
