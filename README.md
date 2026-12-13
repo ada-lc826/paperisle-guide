@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8 — 13 Dec 2026:** events, the light way. Google has no event listings, so the agent does not claim to
+  know what is on tonight. Reviews that mention readings, book clubs, author talks or signings give a "Reviews: hosts
+  events" badge; asking for events puts those places first, adds a search for event-hosting bookshops, and lists
+  each place's own website for dates. The model is told it cannot see any calendar and must not name an event or date.
 - **v0.7.4 — 13 Dec 2026:** from the v0.7.3 test run. A street, square or park in a book walk must resolve to a
   real street, square or park, never to a business that carries the name ("The Old Bond Street", a 5th-floor
   office). Book walks skip places linked only through films, stage plays or fan events. The book-walk text

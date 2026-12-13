@@ -54,7 +54,7 @@ SEARCH_FIELDS = ",".join([
     "places.location", "places.types", "places.primaryTypeDisplayName", "places.rating",
     "places.userRatingCount", "places.businessStatus", "places.googleMapsUri", "places.editorialSummary",
     "places.currentOpeningHours", "places.utcOffsetMinutes", "places.priceLevel", "places.restroom",
-    "places.reviews", "places.photos",
+    "places.reviews", "places.photos", "places.websiteUri",
 ])
 
 CHAINS = re.compile(
@@ -78,6 +78,12 @@ REVIEW_SIGNALS = {
                    "a time limit", "限时"),
     "group": (r"groups?\b|big table|large table|long table|communal table|with (my )?friends|study together|"
               r"meeting room|group study|小组|大桌|长桌|多人|朋友.{0,6}(一起|聚)|讨论", "good for groups / big tables", "适合多人或有大桌"),
+    # Google has no event listings, but reviews say when a place regularly hosts readings or book clubs.
+    "events": (r"book ?clubs?|reading groups?|author (talks?|events?|readings?|signings?|evenings?)|"
+               r"book (launch|launches|signings?)|\bsignings?\b|poetry (nights?|readings?|evenings?)|open mic|"
+               r"literary (events?|evenings?|festival)|(hosts?|holds?|runs?|organi[sz]es?) (regular |lots of |many |great )?"
+               r"(events|talks|readings|workshops|book clubs?)|readings and events|events? (calendar|programme|program)|"
+               r"读书会|签售|分享会|讲座|沙龙|朗读|诗会|新书发布", "events (readings, book clubs, talks)", "常办读书会、讲座等活动"),
 }
 
 HELP_EN = (
@@ -89,6 +95,7 @@ HELP_EN = (
     "• \"A quiet independent bookshop near Bloomsbury, London\"\n"
     "• \"Somewhere free to study with my laptop in Shibuya\"\n"
     "• \"I have 2 hours in the Marais, Paris — a bookshop then a café\"\n"
+    "• \"A bookshop with author talks or a book club in Bristol\" — I flag places whose reviews mention events\n"
     "• \"A Mrs Dalloway walk in London\" — a literary walk from a book, then tell me when you set off\n"
     "• \"Surprise route in London\" — I only tell you which station to go to, and reveal the place when you arrive\n"
     "Then say \"make it a walk\" and I'll order them with real walking times."
@@ -101,6 +108,7 @@ HELP_ZH = (
     "• 「伦敦 Bloomsbury 附近安静的独立书店」\n"
     "• 「上海静安区能带电脑自习、不用花钱的地方」\n"
     "• 「我在东京下北泽有两个小时，想逛书店再喝咖啡」\n"
+    "• 「北京哪家书店常办读书会或讲座」——标出评论里提到常办活动的店，并给出官网\n"
     "• 「根据《达洛维夫人》设计一条伦敦路线」——按一本书走一遍城市，再告诉我几点出发\n"
     "• 「惊喜路线 伦敦」——我只告诉你到哪个车站，到了再揭晓目的地\n"
     "之后说「串成路线」，我会按真实步行时间排好顺序。"
@@ -130,6 +138,7 @@ Task: turn the user's message into a Google Maps search plan. Reply ONLY with JS
                               //   "specialty coffee shop", "public library"
  "mood": "...",               // short English phrase, e.g. "quiet, can stay long", or ""
  "group": true|false,         // true if the user is going with other people (friends, classmates, a study group)
+ "events": true|false,        // true if the user wants readings, book clubs, author talks, signings or other events
  "author": "...",             // the book's author if "book" is set, else ""
  "book": "...",               // English title if the user wants a route based on a book, novel or author
                               //   (e.g. "a Sherlock Holmes walk"), else ""
@@ -144,6 +153,8 @@ prefer quiet places; for "chat" quietness matters less.
 If GROUP is true the user is going with other people: prefer places with room to sit together (reviews that
 mention groups or big tables, libraries, larger cafés) over tiny shops, and say so in why when reviews support it.
 If a pick's reviews mention a no-laptop rule or a time limit, say that plainly in its why.
+If EVENTS is true the user wants readings, book clubs or talks: prefer places whose reviews mention events.
+You cannot see any event calendar: never name a specific event, date or time, only what reviews say happens there.
 Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not list the place names>",
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
@@ -196,6 +207,10 @@ def google_post(url: str, body: dict, field_mask: str) -> dict | None:
 
 
 # ------------------------------------------------------------------ plan
+EVENTS_ASK = re.compile(r"\bevents?\b|book ?clubs?|reading groups?|author (talks?|events?|readings?)|\bsignings?\b|"
+                        r"poetry (night|reading)|open mic|literary events?|readings\b|活动|读书会|签售|分享会|讲座|沙龙|朗读|诗会", re.I)
+
+
 def heuristic_plan(text: str) -> dict:
     low = text.lower()
     walk = bool(re.search(r"walk|route|串|路线|顺序|怎么走", low))
@@ -215,7 +230,7 @@ def heuristic_plan(text: str) -> dict:
     m = re.search(r"\b(?:in|near|around|at)\s+([A-Z][\w' .,-]+?)(?:[.?!]|$| and | then | with )", text)
     location = m.group(1).strip() if m else ""
     in_scope = bool(re.search(r"book|librar|caf|coffee|read|galler|quiet|study|work|书|咖啡|图书|看书|安静|画廊|逛|自习|学习",
-                              low)) or walk
+                              low)) or walk or bool(EVENTS_ASK.search(text))
     return {"in_scope": in_scope, "walk": walk, "location": location,
             "purpose": "laptop" if laptop else "read", "free": free, "queries": queries[:2],
             "mood": "", "lang": "zh" if is_chinese(text) else "en",
@@ -231,9 +246,12 @@ def make_plan(text: str) -> dict:
     p["purpose"] = p.get("purpose") if p.get("purpose") in ("read", "laptop", "chat", "browse") else "read"
     p["free"] = bool(p.get("free"))
     p["group"] = bool(p.get("group")) or bool(re.search(r"朋友|一起|小组|同学|同事|几个人|with (my |some |a )?friends|study group", text, re.I))
+    p["events"] = bool(p.get("events")) or bool(EVENTS_ASK.search(text))
     if p["free"]:  # free means no purchase needed: libraries first, no cafés
         p["queries"] = ["public library"] + [q for q in p["queries"]
                                              if not re.search(r"caf|coffee|bar|tea", q, re.I)][:1]
+    elif p["events"] and not any(re.search(r"event|club|talk|reading", q, re.I) for q in p["queries"]):
+        p["queries"] = (p["queries"][:1] + ["bookshop author events book club"])[:2]
     elif p["purpose"] == "laptop" and not any(re.search(r"librar", q, re.I) for q in p["queries"]):
         p["queries"] = (p["queries"][:1] + ["public library"])[:2]
     return p
@@ -294,6 +312,7 @@ def to_candidate(p: dict) -> dict:
         "periods": (p.get("regularOpeningHours") or {}).get("periods"),
         "utc_offset": p.get("utcOffsetMinutes"),
         "photo_ref": ((p.get("photos") or [{}])[0]).get("name", ""),
+        "website": p.get("websiteUri", ""),
         "types": types,
     }
 
@@ -339,8 +358,11 @@ def search_places(plan: dict) -> list[dict]:
         out = free or out
     # Places open right now first; keep Google's relevance order otherwise. For laptop users, places whose
     # reviews mention a no-laptop rule or a time limit go last; for groups, places reviewed as group-friendly go first.
-    laptop, group = plan.get("purpose") == "laptop", bool(plan.get("group"))
-    out.sort(key=lambda c: (0 if c["open_now"] else (1 if c["open_now"] is None else 2),
+    laptop, group, events = plan.get("purpose") == "laptop", bool(plan.get("group")), bool(plan.get("events"))
+    # Asked for events: places whose reviews mention readings or book clubs come first, open or not,
+    # since an event is usually in the evening or on another day.
+    out.sort(key=lambda c: (0 if events and "events" in c["signals"] else 1,
+                            0 if c["open_now"] else (1 if c["open_now"] is None else 2),
                             1 if laptop and {"no_laptop", "time_limit"} & set(c["signals"]) else 0,
                             0 if group and "group" in c["signals"] else 1))
     return out[:12]
@@ -362,6 +384,7 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
             line += f" | review excerpts: {c['snippets']}"
         lines.append(line)
     user = (f"LANG: {plan['lang']}\nPURPOSE: {plan['purpose']}\nFREE ONLY: {plan['free']}\nGROUP: {plan.get('group', False)}\n"
+            f"EVENTS: {plan.get('events', False)}\n"
             f"REQUEST: {text}\nMOOD: {plan.get('mood', '')}\nCANDIDATES:\n" + "\n".join(lines))
     data = extract_json(asi1(PICK_PROMPT, user)) or {}
     picks = []
@@ -381,6 +404,19 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
         picks = [dict(c, why="") for c in ranked[:3]]
     reply = str(data.get("reply", "")).strip()
     return reply, picks
+
+
+def events_lines(picks: list[dict], plan: dict) -> list[str]:
+    """Asked for events: Google has no calendars, so point to each place's own website and say so plainly."""
+    if not plan.get("events"):
+        return []
+    zh = plan["lang"] == "zh"
+    lines = ["", "我看不到具体的活动日历，下面是各家官网，日期和报名以官网为准：" if zh
+             else "I can't see event calendars, so here are their own websites for dates and booking:"]
+    sites = [f"• {p['name']}：{p['website']}" if zh else f"• {p['name']}: {p['website']}"
+             for p in picks if p.get("website")]
+    return lines + sites if sites else ["", "这几家在 Google 上没有官网，活动信息可以到店问问。" if zh
+                                        else "None of these list a website on Google: ask in the shop about events."]
 
 
 def format_picks(reply: str, picks: list[dict], plan: dict) -> str:
@@ -407,6 +443,7 @@ def format_picks(reply: str, picks: list[dict], plan: dict) -> str:
     if plan["purpose"] == "laptop":
         lines.append("带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
                      else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival.")
+    lines += events_lines(picks, plan)
     lines.append("想把它们串成一段步行路线，就说「串成路线」。" if zh
                  else "Say \"make it a walk\" and I'll order them with real walking times.")
     return "\n".join(lines)
@@ -1181,6 +1218,8 @@ def place_badges(p: dict, zh: bool) -> list[dict]:
         out.append({"label": "评论提到：限时" if zh else "Reviews: time limit", "variant": "warning"})
     if "group" in p.get("signals", []):
         out.append({"label": "适合多人" if zh else "Good for groups", "variant": "info"})
+    if "events" in p.get("signals", []):
+        out.append({"label": "评论提到：常办活动" if zh else "Reviews: hosts events", "variant": "info"})
     return out
 
 
@@ -1271,7 +1310,7 @@ def compact_picks(reply: str, picks: list[dict], plan: dict) -> str:
     if plan["purpose"] == "laptop":
         lines += ["", "带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
                   else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival."]
-    return "\n".join(lines)
+    return "\n".join(lines + events_lines(picks, plan))
 
 
 def compact_surprise(s: dict, lang: str) -> str:
