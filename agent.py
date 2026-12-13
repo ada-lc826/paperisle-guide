@@ -600,9 +600,21 @@ def book_meta(title: str) -> dict | None:
     return None
 
 
+STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b", re.I)
+
+
 def find_place(query: str, centre: dict | None = None) -> dict | None:
     body = {"textQuery": query, "languageCode": "en", "pageSize": 6}
-    if centre:  # keep a common street name inside the city being walked ("Bond Street" once landed in Chiswick)
+    street_like = bool(STREET_WORDS.search(query)) and not re.search(r"shop|store|market", query, re.I)
+    if centre and street_like:
+        # Street names repeat across a big city, and the famous one is not always the one Google calls by that
+        # exact name (Mayfair's is "New/Old Bond Street", so "Bond Street" matched Chiswick twice). So a street,
+        # square or park is only searched for inside a box about 4.5 km around the city centre.
+        dlat, dlng = 0.0405, 0.0405 / max(0.2, math.cos(math.radians(centre["lat"])))
+        body["locationRestriction"] = {"rectangle": {
+            "low": {"latitude": centre["lat"] - dlat, "longitude": centre["lng"] - dlng},
+            "high": {"latitude": centre["lat"] + dlat, "longitude": centre["lng"] + dlng}}}
+    elif centre:
         body["locationBias"] = {"circle": {"center": {"latitude": centre["lat"], "longitude": centre["lng"]},
                                            "radius": 6000.0}}
     payload = google_post(PLACES_URL, body, ROUTE_FIELDS) or {}
@@ -618,8 +630,6 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
                      p.get("formattedAddress", "") + " " + p.get("displayName", {}).get("text", ""), re.I))]
     # A street, square or park must not resolve to a shop that merely has the street in its name
     # ("Bond Street" once became a fashion store on New Bond Street).
-    street_like = bool(re.search(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay)\b",
-                                 query, re.I)) and not re.search(r"shop|store|market", query, re.I)
     if street_like:
         shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
                  "restaurant", "cafe", "bar", "lodging", "hotel"}
@@ -689,6 +699,15 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
             f["kind"] = s.get("kind") if s.get("kind") in STAY_MIN else "other"
             f["link"] = str(s.get("link", "")).strip()
             stops.append(f)
+    # A walk has to be walkable: a stop far from all the others is most likely the wrong place of that name
+    # (York Mews in Kentish Town instead of the one by Baker Street). Keep the stops around the best anchor:
+    # the one with most others within 2.5 km, and on a tie the one nearest the city centre.
+    if len(stops) >= 2:
+        def score(s):
+            return (-sum(1 for x in stops if x is not s and metres(s, x) <= 2500),
+                    metres(centre, s) if centre else 0)
+        anchor = min(stops, key=score)
+        stops = [s for s in stops if s is anchor or metres(anchor, s) <= 3000]
     if not stops:
         return None
     data["book"], data["author"] = title, author
@@ -1266,7 +1285,10 @@ def book_card(r: dict, lang: str) -> tuple[str, dict]:
     zh = lang == "zh"
     head = (f"《{r['book']}》" if zh else r["book"]) + (f" · {r['author']}" if r.get("author") else "")
     kids = []
+    add_photos(r["stops"])  # Google's own photo of each stop, fetched in parallel
     for i, s in enumerate(r["stops"], 1):
+        if s.get("photo"):
+            kids.append({"type": "image", "src": s["photo"], "alt": s["name"], "aspect_ratio": "16:9"})
         kids.append({"type": "heading", "value": f"{i}. {s['name']}", "level": 3})
         if s.get("link"):
             kids.append({"type": "text", "value": s["link"], "style": "body"})

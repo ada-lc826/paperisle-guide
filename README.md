@@ -82,6 +82,11 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.7.3 — 13 Dec 2026:** from the v0.7.2 test run. In Google, the only streets called exactly "Bond St" in
+  London are in Chiswick and Stratford (Mayfair's is New/Old Bond Street), so picking the nearest match could not
+  help. Streets, squares and parks for a book walk are now searched only inside a box about 4.5 km around the city
+  centre, and a stop more than 3 km from the rest of the walk is dropped (York Mews had landed in Kentish Town).
+  The book-walk card now shows Google's photo of each stop.
 - **v0.7.2 — 13 Dec 2026:** from the v0.7.1 test run (Sunday 9pm in London). The timed plan after "Leave now"
   is now a card: each stop with its arrival time, stay and an open/closed badge, each leg with its walk or line.
   When most stops will be shut on arrival, it says so and suggests a daytime start. A street name found in more
