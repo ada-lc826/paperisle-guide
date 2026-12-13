@@ -158,6 +158,7 @@ You cannot see any event calendar: never name a specific event, date or time, on
 Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not list the place names>",
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
+Only say a place is open if its line says "Open now".
 "Closed now" only means closed at this moment: never say a place is closed today or all day, and never guess
 why it is closed. If the best picks are outside the area the user named, say so plainly in reply.
 Only name the district or neighbourhood of a place if it is written in that place's address; never guess it.
@@ -403,6 +404,17 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
                         reverse=True)
         picks = [dict(c, why="") for c in ranked[:3]]
     reply = str(data.get("reply", "")).strip()
+    # Opening status is a fact, so code checks the model's sentence against it ("both open now" was once said
+    # of two shops the cards showed as closed). If the sentence claims open and a pick is not, code rewrites it.
+    claims_open = re.search(r"open (right )?now|currently open|are (both |all )?open|is open|营业中|正在营业|开着|開著|營業中", reply, re.I)
+    if claims_open and any(p.get("open_now") is not True for p in picks):
+        zh = plan["lang"] == "zh"
+        shut = [p["name"] for p in picks if p.get("open_now") is False]
+        if shut:
+            reply = (f"这几处符合你的要求。现在关着的：{'、'.join(shut)}，卡片上有今天的营业时间。" if zh
+                     else f"These fit what you asked for. Closed right now: {', '.join(shut)}; the cards show today's hours.")
+        else:
+            reply = "这几处符合你的要求，营业时间见卡片。" if zh else "These fit what you asked for; the cards show their hours."
     return reply, picks
 
 
@@ -681,8 +693,14 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
         geo = {"route", "park", "plaza", "neighborhood", "sublocality", "natural_feature", "tourist_attraction",
                "historical_landmark", "point_of_interest_landmark"}
         real = [p for p in (clean or places) if set(p.get("types") or []) & geo]
+        # Next best is the station named after the street: Google lists Mayfair's street only as New and
+        # Old Bond Street, but its "Bond Street" station stands at the top of it.
+        base = re.sub(r",.*", "", query).strip().lower()
+        named_station = [p for p in places if set(p.get("types") or []) & stations
+                         and p.get("displayName", {}).get("text", "").lower().startswith(base)]
         office = re.compile(r"^(fl|floor|unit|suite|ste|level)\b|\b(fl|floor|suite|unit)\s*\d", re.I)
-        clean = real or [p for p in (clean or places) if not office.search(p.get("formattedAddress", ""))]
+        clean = real or named_station or [p for p in (clean or places)
+                                          if not office.search(p.get("formattedAddress", ""))]
         if not clean:
             return None
     cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]

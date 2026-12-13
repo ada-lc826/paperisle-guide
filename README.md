@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.1 — 13 Dec 2026:** from the v0.7.4 test run. When a street exists in Google only under a longer name
+  (Mayfair's "New/Old Bond Street"), the book walk uses the station named after it, so the Mrs Dalloway example works
+  again instead of being refused. The pick sentence is checked against the opening data: if it says "open now"
+  while a card says closed, code rewrites it.
 - **v0.8 — 13 Dec 2026:** events, the light way. Google has no event listings, so the agent does not claim to
   know what is on tonight. Reviews that mention readings, book clubs, author talks or signings give a "Reviews: hosts
   events" badge; asking for events puts those places first, adds a search for event-hosting bookshops, and lists
