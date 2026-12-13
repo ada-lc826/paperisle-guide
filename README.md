@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.7.1 — 13 Dec 2026:** from the v0.6 and v0.7 test runs: book-walk places are searched around the city
+  centre, so a common street name stays in the right part of town ("Bond Street" had landed in Chiswick); the stop
+  names stay in the text beside the card; the model may only name a district that is in the address, and must say
+  how its picks suit a group.
 - **v0.7 — 12 Dec 2026:** from the first two outside testers and the pain-point research. A tester read "about
   26 min walk" as the time to the first stop, so each leg now says where it leads ("4 min walk to Judd Books").
   Reviews that mention a **no-laptop rule or a time limit** now show as orange warning badges and a heads-up line,

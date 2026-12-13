@@ -149,6 +149,8 @@ Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not 
 using only facts in its line>"}]}
 "Closed now" only means closed at this moment: never say a place is closed today or all day, and never guess
 why it is closed. If the best picks are outside the area the user named, say so plainly in reply.
+Only name the district or neighbourhood of a place if it is written in that place's address; never guess it.
+If GROUP is true, the reply must say in a few words how the picks suit a group (or that reviews do not say).
 Write reply and why in the language given as LANG; if the request is in Traditional Chinese, use Traditional Chinese."""
 
 
@@ -589,9 +591,12 @@ def book_meta(title: str) -> dict | None:
     return None
 
 
-def find_place(query: str) -> dict | None:
-    payload = google_post(PLACES_URL, {"textQuery": query, "languageCode": "en", "pageSize": 4},
-                          ROUTE_FIELDS) or {}
+def find_place(query: str, centre: dict | None = None) -> dict | None:
+    body = {"textQuery": query, "languageCode": "en", "pageSize": 4}
+    if centre:  # keep a common street name inside the city being walked ("Bond Street" once landed in Chiswick)
+        body["locationBias"] = {"circle": {"center": {"latitude": centre["lat"], "longitude": centre["lng"]},
+                                           "radius": 6000.0}}
+    payload = google_post(PLACES_URL, body, ROUTE_FIELDS) or {}
     places = [p for p in payload.get("places") or [] if p.get("businessStatus") != "CLOSED_PERMANENTLY"]
     if not places:
         return None
@@ -609,8 +614,11 @@ def find_place(query: str) -> dict | None:
         shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
                  "restaurant", "cafe", "bar", "lodging", "hotel"}
         clean = [p for p in (clean or places) if not (set(p.get("types") or []) & shops)] or clean
-    c = to_candidate((clean or places)[0])
-    return c if c["name"] and c["lat"] is not None else None
+    cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]
+    if centre and cands:  # among the matches, the one nearest the city centre
+        near = [c for c in cands if metres(centre, c) <= 12000]
+        cands = sorted(near, key=lambda c: metres(centre, c))[:1] if len(near) > 1 and cands[0] not in near else cands
+    return cands[0] if cands else None
 
 
 def bookshop_near(stop: dict, taken: set) -> dict | None:
@@ -637,8 +645,11 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     jobs = [("meta", title), ("book", f"{title} {author}".strip())]
     if author:
         jobs.append(("wiki", author))
+    jobs.append(("centre", location))
     got = pmap(lambda j: book_meta(j[1]) if j[0] == "meta" else
-               (wiki_text(j[1], 7000, exact=title) if j[0] == "book" else wiki_text(j[1], 1800)), jobs)
+               (wiki_text(j[1], 7000, exact=title) if j[0] == "book" else
+                ((find_place(j[1]) if j[1] else None) if j[0] == "centre" else wiki_text(j[1], 1800))), jobs)
+    centre, got = got[-1], got[:-1]
     meta = got[0]
     if meta and author and author.split()[-1].lower() not in str(meta.get("author", "")).lower():
         meta = None  # Open Library found a different book
@@ -656,7 +667,7 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     if not wanted:
         return None
     # 4. Every place must also exist on Google Maps.
-    found = pmap(lambda s: find_place(str(s["query"])), wanted)
+    found = pmap(lambda s: find_place(str(s["query"]), centre), wanted)
     stops = []
     for s, f in zip(wanted, found):
         # Same name, or the same spot under another name (221B Baker St and the museum at 221B), counts once.
@@ -691,6 +702,8 @@ def format_book_route(r: dict, lang: str, compact: bool = False) -> str:
     n = len(r["stops"])
     lines = [head, (f"{r['city']} 的 {n} 站文学漫游，已按顺路排好：" if zh
                     else f"A {n}-stop literary walk in {r['city']}, ordered to avoid back-tracking:"), ""]
+    if compact:  # the card carries the details; the names stay in the text for clients that show no card
+        lines += [f"{i}. {s['name']}" for i, s in enumerate(r["stops"], 1)] + [""]
     for i, s in enumerate([] if compact else r["stops"], 1):  # with a card, the stops live on the card
         lines.append(f"{i}. {s['name']}")
         if s.get("link"):
