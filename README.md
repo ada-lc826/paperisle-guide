@@ -82,6 +82,11 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.7.4 — 13 Dec 2026:** from the v0.7.3 test run. A street, square or park in a book walk must resolve to a
+  real street, square or park, never to a business that carries the name ("The Old Bond Street", a 5th-floor
+  office). Book walks skip places linked only through films, stage plays or fan events. The book-walk text
+  carries a Google Maps link to the whole walk; the timed plan card shows the stop photos; a place shut all
+  day reads "Closed today".
 - **v0.7.3 — 13 Dec 2026:** from the v0.7.2 test run. In Google, the only streets called exactly "Bond St" in
   London are in Chiswick and Stratford (Mayfair's is New/Old Bond Street), so picking the nearest match could not
   help. Streets, squares and parks for a book walk are now searched only inside a box about 4.5 km around the city

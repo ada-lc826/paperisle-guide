@@ -252,7 +252,9 @@ def open_status(place: dict, lang: str) -> str:
     if len(desc) == 7 and offset is not None:
         local = datetime.now(timezone.utc) + timedelta(minutes=offset)
         today = desc[local.weekday()].split(":", 1)[-1].strip()  # Google lists Monday first
-        if today:
+        if today.lower() == "closed" or today == "休息":  # "Closed now · today Closed" read badly
+            status = "今天不开门" if zh else "Closed today"
+        elif today:
             status += f" · {'今天' if zh else 'today'} {today}"
     return status
 
@@ -512,7 +514,10 @@ Up to 5 stops, all in the same city. Every stop MUST be named in SOURCE and its 
 copy from SOURCE. Choose specific places (a street, park, square, building), not whole districts.
 First take places from the BOOK ARTICLE where the story itself happens. Use places from the AUTHOR
 ARTICLE only if the book article gives fewer than 3, and then say in "link" that it is about the
-author's life, not the story. If SOURCE names fewer real places, return fewer; if none, return "stops": []."""
+author's life, not the story. Skip places tied to the book only through films, stage plays, theme parks,
+fan gatherings, shops or merchandise: the walk is about the book. When a station or building appears in
+the story (for example a platform the characters leave from), the link must say what happens there in the
+story. If SOURCE names fewer real places, return fewer; if none, return "stops": []."""
 
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 
@@ -634,6 +639,15 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
         shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
                  "restaurant", "cafe", "bar", "lodging", "hotel"}
         clean = [p for p in (clean or places) if not (set(p.get("types") or []) & shops)] or clean
+        # Prefer an actual street, square or park. A business that merely carries the name ("The Old Bond
+        # Street", on the 5th floor of a Great Portland Street office) is never the answer.
+        geo = {"route", "park", "plaza", "neighborhood", "sublocality", "natural_feature", "tourist_attraction",
+               "historical_landmark", "point_of_interest_landmark"}
+        real = [p for p in (clean or places) if set(p.get("types") or []) & geo]
+        office = re.compile(r"^(fl|floor|unit|suite|ste|level)\b|\b(fl|floor|suite|unit)\s*\d", re.I)
+        clean = real or [p for p in (clean or places) if not office.search(p.get("formattedAddress", ""))]
+        if not clean:
+            return None
     cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]
     if centre and cands:
         near = [c for c in cands if metres(centre, c) <= 12000] or cands
@@ -758,6 +772,9 @@ def format_book_route(r: dict, lang: str, compact: bool = False) -> str:
         note += (f" 模型另外提的 {r['dropped']} 处在原文或地图上对不上，已删掉。" if zh
                  else f" {r['dropped']} other suggested place(s) didn't match the source or the map and were left out.")
     lines.append(note)
+    pts = "/".join(f"{s['lat']},{s['lng']}" for s in r["stops"])
+    lines.append(("在 Google 地图里看整条路线：" if zh else "See the whole walk in Google Maps: ")
+                 + f"https://www.google.com/maps/dir/{pts}/data=!4m2!4m1!3e2")
     lines.append("你几点出发？回一个时间（比如「下午3点」或「现在」），我按最省时、少走路的方式排好每站几点到、待多久，"
                  "并核对到的时候还开不开门。" if zh else
                  "What time will you set off? Reply with a time (e.g. \"3pm\" or \"now\") and I'll plan when you reach "
@@ -938,6 +955,8 @@ def build_schedule(r: dict, when, budget: int | None, lang: str, card_out: list 
                      + (f" · {status}" if status else ""))
         if s.get("link"):
             lines.append(f"   📖 {s['link']}")
+        if s.get("photo"):  # already fetched for the card the plan came from
+            kids.append({"type": "image", "src": s["photo"], "alt": s["name"], "aspect_ratio": "16:9"})
         kids.append({"type": "heading", "value": f"{t:%H:%M}  {s['name']}", "level": 3})
         tags = [{"type": "badge", "label": f"待 {stay} 分钟" if zh else f"Stay {stay} min", "variant": "info"}]
         if badge:
