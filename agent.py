@@ -293,6 +293,23 @@ def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
 
 
 # ------------------------------------------------------------------ search
+OPEN_CLAIM = re.compile(r"open (right )?now|currently open|are (both |all )?open|is open|营业中|正在营业|开着|開著|營業中", re.I)
+# Sites Google sometimes lists for a shop that are not the shop's own (a Zhihu question was once given as
+# a Beijing bookshop's website).
+NOT_OWN_SITE = re.compile(r"zhihu\.com|baidu\.com|dianping\.com|meituan\.com|tripadvisor\.|yelp\.|wikipedia\.org|"
+                          r"google\.|timeout\.com|foursquare\.com|mafengwo\.|xiaohongshu\.com", re.I)
+
+
+def own_site(url: str) -> str:
+    return "" if not url or NOT_OWN_SITE.search(url) else url
+
+
+def drop_open_claim(why: str) -> str:
+    """Remove sentences that call a place open when the live data says it is not."""
+    parts = re.split(r"(?<=[.。!！?？])\s*", why)
+    return " ".join(s for s in parts if s and not OPEN_CLAIM.search(s)).strip()
+
+
 def to_candidate(p: dict) -> dict:
     loc = p.get("location", {})
     types = " ".join(p.get("types", []))
@@ -313,7 +330,7 @@ def to_candidate(p: dict) -> dict:
         "periods": (p.get("regularOpeningHours") or {}).get("periods"),
         "utc_offset": p.get("utcOffsetMinutes"),
         "photo_ref": ((p.get("photos") or [{}])[0]).get("name", ""),
-        "website": p.get("websiteUri", ""),
+        "website": own_site(p.get("websiteUri", "")),
         "types": types,
     }
 
@@ -395,7 +412,7 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
         except Exception:
             continue
         why = re.sub(r"[!！]", "。" if plan["lang"] == "zh" else ".", str(item.get("why", "")).strip())
-        c["why"] = why
+        c["why"] = drop_open_claim(why) if c.get("open_now") is not True else why
         if c["name"] not in [p["name"] for p in picks]:
             picks.append(c)
     if not picks:  # model unavailable: open + well-reviewed first, honest default text
@@ -406,7 +423,7 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
     reply = str(data.get("reply", "")).strip()
     # Opening status is a fact, so code checks the model's sentence against it ("both open now" was once said
     # of two shops the cards showed as closed). If the sentence claims open and a pick is not, code rewrites it.
-    claims_open = re.search(r"open (right )?now|currently open|are (both |all )?open|is open|营业中|正在营业|开着|開著|營業中", reply, re.I)
+    claims_open = OPEN_CLAIM.search(reply)
     if claims_open and any(p.get("open_now") is not True for p in picks):
         zh = plan["lang"] == "zh"
         shut = [p["name"] for p in picks if p.get("open_now") is False]
@@ -423,8 +440,8 @@ def events_lines(picks: list[dict], plan: dict) -> list[str]:
     if not plan.get("events"):
         return []
     zh = plan["lang"] == "zh"
-    lines = ["", "我看不到具体的活动日历，下面是各家官网，日期和报名以官网为准：" if zh
-             else "I can't see event calendars, so here are their own websites for dates and booking:"]
+    lines = ["", "我看不到具体的活动日历，下面是各家在 Google 上登记的网站，日期和报名以那里为准：" if zh
+             else "I can't see event calendars, so here are the websites they list on Google, for dates and booking:"]
     sites = [f"• {p['name']}：{p['website']}" if zh else f"• {p['name']}: {p['website']}"
              for p in picks if p.get("website")]
     return lines + sites if sites else ["", "这几家在 Google 上没有官网，活动信息可以到店问问。" if zh

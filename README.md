@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.2 — 13 Dec 2026:** from the v0.8.1 test run. Websites Google lists that are not the shop's own (Zhihu,
+  Dianping, TripAdvisor, Yelp and the like) are dropped. A pick's reason is checked like the opening sentence:
+  a sentence calling a closed place "open now" is removed.
 - **v0.8.1 — 13 Dec 2026:** from the v0.7.4 test run. When a street exists in Google only under a longer name
   (Mayfair's "New/Old Bond Street"), the book walk uses the station named after it, so the Mrs Dalloway example works
   again instead of being refused. The pick sentence is checked against the opening data: if it says "open now"
