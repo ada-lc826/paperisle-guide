@@ -130,6 +130,47 @@
   footer a { color:var(--rose); }
   code { background:rgba(244,236,216,.08); padding:2px 6px; border-radius:6px; font-size:12px; word-break:break-all; }
 
+  /* imagery: a street map behind the hero, a skyline at its foot, a book whose pages turn, a route that follows the scroll */
+  .hero { padding-bottom:170px; }
+  .hero .kicker, .hero h1, .hero p, .hero .ask, .hero .under { position:relative; z-index:2; }
+  .float { z-index:3; }
+  .f3 { bottom:120px; } .f4 { bottom:140px; }
+  .map { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none;
+         -webkit-mask-image:radial-gradient(58% 48% at 50% 42%, rgba(0,0,0,.22), #000 82%);
+                 mask-image:radial-gradient(58% 48% at 50% 42%, rgba(0,0,0,.22), #000 82%); }
+  .map .st { fill:none; stroke:rgba(244,236,216,.085); stroke-width:1; }
+  .map .av { fill:none; stroke:rgba(244,236,216,.11); stroke-width:2.5; }
+  .map .river { fill:none; stroke:rgba(184,71,74,.2); stroke-width:30; stroke-linecap:round; }
+  .map .park { fill:rgba(244,236,216,.035); }
+  .map .route { fill:none; stroke:var(--rose); stroke-width:2.2; stroke-linecap:round; stroke-dasharray:1 10; opacity:.75;
+                animation:march 1.6s linear infinite; }
+  .map .pin { fill:var(--rose); }
+  .map .ring { fill:none; stroke:var(--rose); stroke-width:1.5; transform-box:fill-box; transform-origin:center;
+               animation:ping 2.8s ease-out infinite; }
+  .map .walker { fill:var(--cream); }
+  @keyframes march { to { stroke-dashoffset:-11; } }
+  @keyframes ping { 0% { transform:scale(.6); opacity:.9; } 100% { transform:scale(4.2); opacity:0; } }
+  .sky { position:absolute; left:0; right:0; bottom:-1px; width:100%; height:132px; z-index:1; pointer-events:none; display:block; }
+  .sky .back rect { fill:#2c181c; } .sky .front rect { fill:var(--bg); }
+  .sky rect.win { fill:var(--cream); opacity:.2; }
+  .sky rect.win.on { fill:#f6c98f; opacity:.75; }
+  .sky rect.win.tw { animation:twinkle 5s ease-in-out infinite; }
+  @keyframes twinkle { 0%, 100% { opacity:.75; } 45%, 60% { opacity:.08; } }
+  .book { width:216px; height:134px; margin:0 auto 38px; position:relative; perspective:900px; filter:drop-shadow(0 22px 30px rgba(0,0,0,.5)); }
+  .book i { position:absolute; top:0; width:50%; height:100%; background:repeating-linear-gradient(var(--paper) 0 12px, #e1d5bc 12px 13px);
+            background-position:0 16px; border:10px solid var(--paper); border-top-width:16px; }
+  .book .l { left:0; border-radius:10px 2px 2px 10px; box-shadow:inset -14px 0 16px -10px rgba(60,40,30,.35); }
+  .book .r { right:0; border-radius:2px 10px 10px 2px; box-shadow:inset 14px 0 16px -10px rgba(60,40,30,.35); }
+  .book .leaf { right:0; border-radius:2px 10px 10px 2px; transform-origin:left center; animation:flip 6s ease-in-out infinite; }
+  .book .leaf:nth-of-type(4) { animation-delay:2s; } .book .leaf:nth-of-type(5) { animation-delay:4s; }
+  @keyframes flip { 0%, 12% { transform:rotateY(0); } 46%, 100% { transform:rotateY(-180deg); } }
+  .trail { position:fixed; top:0; left:max(5px, calc(50% - 561px)); width:2px; height:100vh; z-index:6; pointer-events:none; }
+  .trail b { display:block; width:2px; height:var(--h, 0%); background:linear-gradient(transparent, var(--rose)); position:relative; }
+  .trail b::after { content:""; position:absolute; bottom:-6px; left:-5px; width:12px; height:12px; border-radius:50% 50% 50% 0;
+                    transform:rotate(-45deg); background:var(--rose); box-shadow:0 0 0 3px rgba(240,185,168,.2); }
+  @media (max-width:820px) { .trail { display:none; } .hero.hero { padding-bottom:140px; } .sky { height:104px; } }
+  @media (prefers-reduced-motion:reduce) { .map .route, .map .ring, .sky rect.win.tw, .book .leaf { animation:none; } .book .leaf { display:none; } }
+
   .rise { opacity:0; transform:translateY(18px); transition:opacity .7s ease, transform .7s ease; }
   .rise.in { opacity:1; transform:none; }
   @media (max-width:1100px) { .float { display:none; } }
@@ -147,6 +188,7 @@
 </style>
 </head>
 <body>
+<div class="trail" aria-hidden="true"><b id="trail"></b></div>
 <div class="sheet">
 
   <header>
@@ -159,6 +201,20 @@
   </header>
 
   <section class="hero" id="top">
+    <svg class="map" viewBox="0 0 1120 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect class="park" x="210" y="70" width="130" height="120" rx="8" transform="rotate(-3 275 130)"/>
+      <rect class="park" x="830" y="390" width="150" height="110" rx="8" transform="rotate(-2 905 445)"/>
+      <path class="river" d="M-30 475 C 210 430, 380 565, 620 505 S 980 385, 1150 435"/>
+      <path class="st" d="M-20 120 L1140 62 M-20 262 L1140 212 M-20 402 L1140 362 M-20 585 L1140 560 M-20 190 L1140 138 M-20 330 L1140 288
+                          M140 -20 L200 660 M360 -20 L400 660 M600 -20 L620 660 M820 -20 L800 660 M1010 -20 L960 660 M250 -20 L300 660 M480 -20 L510 660 M710 -20 L712 660 M910 -20 L880 660"/>
+      <path class="av" d="M-20 610 L540 -20 M690 660 L1140 290 M-20 30 L1140 500"/>
+      <path class="route" id="rt" d="M150 520 C 250 400, 320 430, 392 306 S 600 250, 706 330 S 880 240, 972 138"/>
+      <g><circle class="ring" cx="150" cy="520" r="6"/><circle class="pin" cx="150" cy="520" r="5"/></g>
+      <g><circle class="ring" cx="706" cy="330" r="6" style="animation-delay:-1s"/><circle class="pin" cx="706" cy="330" r="4"/></g>
+      <g><circle class="ring" cx="972" cy="138" r="6" style="animation-delay:-2s"/><circle class="pin" cx="972" cy="138" r="5"/></g>
+      <circle class="walker" r="4.5"><animateMotion dur="16s" repeatCount="indefinite" rotate="auto"><mpath href="#rt"/></animateMotion></circle>
+    </svg>
+    <svg class="sky" id="sky" viewBox="0 0 1120 132" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g class="back"></g><g class="front"></g></svg>
     <div class="p float f1" aria-hidden="true"><small>PaperIsle picks</small><b>Brunswick Bookshop</b><span class="b i">★ 4.6</span><span class="b ok">Open now</span><span class="btn">Make it a walk</span></div>
     <div class="p float f2" aria-hidden="true"><small>Surprise route · London</small><b>Get to Leicester Square</b><span class="b w">Sealed</span><span class="btn">I'm here, open it</span></div>
     <div class="p float f3" aria-hidden="true"><small>Your walk · 2 stops</small><b>1. Brunswick Bookshop</b><span class="b i">↓ 4 min walk to the next stop</span><b>2. Judd Books</b></div>
@@ -282,6 +338,7 @@
   </section>
 
   <section class="end">
+    <div class="book" aria-hidden="true"><i class="l"></i><i class="r"></i><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i></div>
     <div class="kicker">PaperIsle Guide</div>
     <h2 style="margin-top:16px">Go and <em>read somewhere.</em></h2>
     <a class="ask" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s"><b>Chat with it on ASI:One</b></a>
@@ -311,6 +368,41 @@
       if (n === 0) { dir = 1; i = (i + 1) % list.length; }
       else if (n === list[i].length) { dir = -1; wait = 45; }
     }, 45);
+  })();
+  // The skyline at the foot of the hero: two rows of buildings, some windows lit, a few of them flickering.
+  (function () {
+    var sky = document.getElementById("sky"); if (!sky) return;
+    var NS = "http://www.w3.org/2000/svg", seed = 11, H = 132;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    function rect(g, x, y, w, h, cls) { var r = document.createElementNS(NS, "rect"); r.setAttribute("x", x); r.setAttribute("y", y);
+      r.setAttribute("width", w); r.setAttribute("height", h); if (cls) r.setAttribute("class", cls); g.appendChild(r); return r; }
+    var back = sky.querySelector(".back"), front = sky.querySelector(".front"), x = -10, w, h;
+    while (x < 1130) {
+      w = 30 + Math.floor(rnd() * 34); h = 44 + Math.floor(rnd() * 80);
+      rect(back, x, H - h, w, h);
+      if (rnd() < .28) rect(back, x + w / 2 - 1, H - h - 14, 2, 14);
+      for (var wx = x + 5; wx < x + w - 5; wx += 7) for (var wy = H - h + 7; wy < H - 26; wy += 10) {
+        var lit = rnd() < .3, win = rect(back, wx, wy, 3, 5, "win" + (lit ? " on" : "") + (lit && rnd() < .4 ? " tw" : ""));
+        if (lit) win.style.animationDelay = (-rnd() * 5).toFixed(2) + "s";
+      }
+      x += w + 3;
+    }
+    for (x = -10; x < 1130; x += w + 2) { w = 22 + Math.floor(rnd() * 36); h = 12 + Math.floor(rnd() * 38); rect(front, x, H - h, w, h + 2); }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      var m = document.querySelector(".map animateMotion"); if (m) m.parentNode.parentNode.removeChild(m.parentNode); return;
+    }
+    // the far row drifts a little as you scroll; the pin on the left rail follows how far down the page you are
+    var trail = document.getElementById("trail"), tick = false;
+    function onScroll() {
+      if (tick) return; tick = true;
+      requestAnimationFrame(function () {
+        var y = window.scrollY, max = document.documentElement.scrollHeight - window.innerHeight;
+        back.setAttribute("transform", "translate(" + (-Math.min(y, 900) * .035).toFixed(1) + " 0)");
+        if (trail) trail.style.setProperty("--h", (max > 0 ? Math.min(96, y / max * 96) : 0).toFixed(1) + "%");
+        tick = false;
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
   })();
   // Sections rise in as they enter the view.
   (function () {
