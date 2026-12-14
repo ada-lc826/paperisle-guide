@@ -209,6 +209,38 @@ def google_post(url: str, body: dict, field_mask: str) -> dict | None:
     return r.json()
 
 
+def geocode_street(query: str, centre: dict | None) -> dict | None:
+    """The street itself, from the Geocoding API ('Hyde Park Gate' had only businesses in text search).
+    The key goes in the request to Google only. If Geocoding is not enabled for the key, this returns None."""
+    key = os.getenv("GOOGLE_MAPS_API_KEY")
+    if not key:
+        return None
+    params = {"address": query, "key": key}
+    if centre:
+        d = 0.06
+        params["bounds"] = f"{centre['lat'] - d},{centre['lng'] - d * 1.6}|{centre['lat'] + d},{centre['lng'] + d * 1.6}"
+    try:
+        r = requests.get("https://maps.googleapis.com/maps/api/geocode/json", params=params, timeout=GOOGLE_TIMEOUT_S)
+        data = r.json()
+    except Exception:
+        return None
+    if data.get("status") != "OK":
+        TRACE.append(f"book: geocoding unavailable ({data.get('status')})")
+        return None
+    for res in data.get("results") or []:
+        if "route" not in (res.get("types") or []):
+            continue
+        loc = res["geometry"]["location"]
+        name = next((c["long_name"] for c in res.get("address_components") or [] if "route" in c.get("types", [])), "")
+        if name and (not centre or metres(centre, {"lat": loc["lat"], "lng": loc["lng"]}) <= 6000):
+            return {"name": name, "type": "Street", "address": res.get("formatted_address", name),
+                    "lat": loc["lat"], "lng": loc["lng"], "types": "route", "signals": [], "open_now": None,
+                    "hours_en": "", "hours_zh": "", "photo_ref": "", "maps": "", "periods": None,
+                    "utc_offset": None, "website": "", "rating": None, "reviews": None, "summary": "",
+                    "free_entry": False, "restroom": None, "snippets": ""}
+    return None
+
+
 # ------------------------------------------------------------------ plan
 EVENTS_ASK = re.compile(r"\bevents?\b|book ?clubs?|reading groups?|author (talks?|events?|readings?)|\bsignings?\b|"
                         r"poetry (night|reading)|open mic|literary events?|readings\b|活动|读书会|签售|分享会|讲座|沙龙|朗读|诗会", re.I)
@@ -781,6 +813,10 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
                              and p.get("displayName", {}).get("text", "").lower().startswith(base)]
             clean = real or named_station
             if not clean:
+                # Text search found only businesses on that street. Ask Google's geocoder for the street itself.
+                street = geocode_street(query, centre)
+                if street:
+                    return street
                 TRACE.append(f"book: {query!r} matched only businesses on Google, left out")
                 return None
     cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]
@@ -795,7 +831,8 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
     if best and street_like:
         if num and at:  # call it by the address asked for, not Google's label ("Plaque: Sherlock Holmes")
             best["name"] = re.sub(r",.*", "", query).strip()
-        elif "route" in best.get("types", ""):  # a street's own address can read like a house ("37 Conduit St")
+        elif "route" in best.get("types", "") or (STREET_WORDS.search(best["name"]) and not VENUE_WORDS.search(best["name"])):
+            # a street's own address can read like a house ("New Bond Street" at "37 Conduit St")
             best["address"] = ", ".join([best["name"]] + best["address"].split(", ")[-2:])
     return best
 
