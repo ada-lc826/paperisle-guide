@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.1 — 14 Dec 2026:** the place names code finds in the book's article are now always offered, not only when the
+  model gives fewer than two (it gave two for Mrs Dalloway, but never Big Ben). A street match must carry the
+  street's own name ("Hyde" for Hyde Park Gate), so Victoria Gate in Bayswater can no longer stand in for it.
 - **v0.9 — 14 Dec 2026:** when the model still proposes fewer than two stops for a book walk, code adds the place
   names it finds in the book's own Wikipedia article ("Bond Street", "Big Ben"), each quoting the words around it,
   so they pass the same quote check. Mrs Dalloway had come back with nothing about half the time.

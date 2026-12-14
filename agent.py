@@ -209,6 +209,17 @@ def google_post(url: str, body: dict, field_mask: str) -> dict | None:
     return r.json()
 
 
+def street_lead(query: str) -> list[str]:
+    """The distinctive words before the first street word: 'Hyde Park Gate, London' -> ['hyde'], 'Bond Street' -> ['bond']."""
+    words = re.findall(r"[a-z0-9']+", re.sub(r",.*", "", query).lower())
+    lead = []
+    for w in words:
+        if STREET_WORDS.fullmatch(w):
+            break
+        lead.append(w)
+    return [w for w in lead if len(w) >= 3 and w not in ("the", "new", "old", "st.")]
+
+
 def geocode_street(query: str, centre: dict | None) -> dict | None:
     """The street itself, from the Geocoding API ('Hyde Park Gate' had only businesses in text search).
     The key goes in the request to Google only. If Geocoding is not enabled for the key, this returns None."""
@@ -232,7 +243,8 @@ def geocode_street(query: str, centre: dict | None) -> dict | None:
             continue
         loc = res["geometry"]["location"]
         name = next((c["long_name"] for c in res.get("address_components") or [] if "route" in c.get("types", [])), "")
-        if name and (not centre or metres(centre, {"lat": loc["lat"], "lng": loc["lng"]}) <= 6000):
+        if (name and all(w in name.lower() for w in street_lead(query))
+                and (not centre or metres(centre, {"lat": loc["lat"], "lng": loc["lng"]}) <= 6000)):
             return {"name": name, "type": "Street", "address": res.get("formatted_address", name),
                     "lat": loc["lat"], "lng": loc["lng"], "types": "route", "signals": [], "open_now": None,
                     "hours_en": "", "hours_zh": "", "photo_ref": "", "maps": "", "periods": None,
@@ -836,6 +848,10 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
             base = re.sub(r",.*", "", query).strip().lower()
             named_station = [p for p in places if set(p.get("types") or []) & stations
                              and p.get("displayName", {}).get("text", "").lower().startswith(base)]
+            # The name itself must match: the words before the street word ("Hyde" in "Hyde Park Gate") have to
+            # be in the result's name ("Hyde Park Gate" had become Victoria Gate in Bayswater).
+            lead = street_lead(query)
+            real = [p for p in real if all(w in p.get("displayName", {}).get("text", "").lower() for w in lead)]
             clean = real or named_station
             if not clean:
                 # Text search found only businesses on that street. Ask Google's geocoder for the street itself.
@@ -911,9 +927,10 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
         proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
     src = _norm(source)
     TRACE.append(f"book: model proposed {len(proposed)} stop(s): " + ", ".join(repr(s.get("query")) for s in proposed))
-    if len(proposed) < 2 and len(got) > 1 and got[1][1]:
-        # Still too few: add the place names code finds in the book's own article (the model returned nothing for
-        # Mrs Dalloway about half the time, though the article names Bond Street and Big Ben).
+    if len(got) > 1 and got[1][1]:
+        # Add the place names code finds in the book's own article (the model returned nothing for Mrs Dalloway
+        # about half the time, and never Big Ben, though the article names Bond Street and Big Ben). They are
+        # story places, quoted from the article, so they go through the same checks as the model's.
         have = " ".join(str(s.get("query", "")).lower() for s in proposed)
         extra = [s for s in code_places(got[1][1], data.get("city") or location or "", lang) if s["name"].lower() not in have]
         if extra:
