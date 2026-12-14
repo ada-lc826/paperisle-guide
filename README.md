@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.5 — 14 Dec 2026:** the log also records which stops the model proposed for a book walk, so a short walk
+  can be traced to the source (the Mrs Dalloway article names only Bond Street and Big Ben in London). A landmark
+  the characters see or hear, such as a clock tower whose chimes mark the day, now counts as a stop.
 - **v0.8.4 — 14 Dec 2026:** from the v0.8.3 test run. A website is shown only when its address carries the
   place's name or initials (Google had listed a news portal and a science-site article for two Beijing bookshops);
   names with no Latin letters get no link. Asked for events, a pick whose reviews say nothing about events now says

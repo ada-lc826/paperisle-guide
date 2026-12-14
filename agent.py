@@ -628,6 +628,7 @@ Reply ONLY with JSON:
             "link": "<one sentence in LANG saying how the place relates to the book or author, only what SOURCE says>"}]}
 Up to 5 stops, all in the same city. Every stop MUST be named in SOURCE and its quote must be an exact
 copy from SOURCE. Choose specific places (a street, park, square, building), not whole districts.
+A landmark the characters see or hear counts (a clock tower whose chimes mark the day, a bridge they cross).
 First take places from the BOOK ARTICLE where the story itself happens. Use places from the AUTHOR
 ARTICLE only if the book article gives fewer than 3, and then say in "link" that it is about the
 author's life, not the story. Skip places tied to the book only through films, stage plays, theme parks,
@@ -823,6 +824,7 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     data = extract_json(asi1(BOOK_PROMPT, user, timeout=8)) or {}
     proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
     src = _norm(source)
+    TRACE.append(f"book: model proposed {len(proposed)} stop(s): " + ", ".join(repr(s.get("query")) for s in proposed))
     wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
     TRACE.extend(f"book: dropped {s.get('query')!r} (quote not in source)" for s in proposed if s not in wanted)
     if not wanted:
