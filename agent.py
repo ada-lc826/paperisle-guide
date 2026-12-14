@@ -790,6 +790,9 @@ def code_places(book_text: str, city: str, lang: str) -> list[dict]:
                           m.group(1).strip())
             if len(name.split()) < 2 or name.lower() in seen or name.startswith("Project "):
                 continue
+            before = sent[: m.start(1)].rstrip()
+            if re.search(r"(\bof|[\"'“])$", before):  # part of a story title ("The Problem of Thor Bridge")
+                continue
             seen.add(name.lower())
             words = sent.split()
             i = next((k for k, w in enumerate(words) if name.split()[-1] in w), 0)
@@ -816,7 +819,7 @@ def book_meta(title: str) -> dict | None:
     return None
 
 
-STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay|gate|terrace|crescent|hill|close|way|green|yard|walk|embankment|gardens)\b", re.I)
+STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay|gate|terrace|crescent|hill|close|way|green|walk|embankment|gardens)\b", re.I)
 # A query that names a venue ("The Sherlock Holmes pub, Northumberland Street") asks for that venue, so the
 # business is the answer even though a street is named.
 VENUE_WORDS = re.compile(r"\b(shop|store|market|pub|inn|tavern|bar|caf[eé]|restaurant|hotel|museum|gallery|theatre|theater|"

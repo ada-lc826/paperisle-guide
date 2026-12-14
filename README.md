@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.3 — 14 Dec 2026:** "Yard" no longer counts as a street word, so Scotland Yard is looked up as a place instead
+  of being refused as "businesses only". Code skips place names that are part of a story title ("The Problem of
+  Thor Bridge"). Mrs Dalloway now comes back the same twice running: Big Ben, New Bond Street, a bookshop.
 - **v0.9.2 — 14 Dec 2026:** a street match must carry the whole street name, not just its first word ("Hyde Park
   Gate" had become Hyde Park, "York Mews" York House at St James's Palace). Paragraphs that name Big Ben, a gate, a
   mews or Westminster are now kept as source, so code can find Big Ben in the Mrs Dalloway article. The log lists only
