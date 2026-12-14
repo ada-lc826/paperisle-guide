@@ -82,6 +82,8 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.5 — 14 Dec 2026:** surprise routes leave out places Google's own summary calls a chain; the Chinese walk line
+  says "下车后" so it fits a bus stop as well as a station.
 - **v0.9.4 — 14 Dec 2026:** surprise routes only draw places Google itself calls a bookshop, library or café (an office
   listed as "consultant" had slipped in, and the teaser described it). The stop to start from skips company names
   ("Masabi Ltd" carried a transit type) and prefers real bus stops. When the model picks one place and code adds a

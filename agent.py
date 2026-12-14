@@ -1336,6 +1336,8 @@ def build_surprise(location: str, lang: str, exclude: list | None = None) -> dic
                            "location": location, "free": False})
     # Only places Google itself calls a bookshop, library or café (a "consultant" office had slipped in).
     cands = [c for c in cands if kind_of(c) in ("book", "library", "cafe")]
+    # PaperIsle is about independent places: leave out what Google's own summary calls a chain.
+    cands = [c for c in cands if not re.search(r"\bchain\b|连锁|連鎖", c.get("summary") or "", re.I)]
     good = [c for c in cands if c.get("lat") is not None and c.get("open_now") is not False
             and (c.get("rating") or 0) >= 4.2]
     pool = [c for c in good if c.get("open_now")] or good or [c for c in cands if c.get("lat") is not None]
@@ -1374,10 +1376,10 @@ def format_surprise(s: dict, lang: str) -> str:
         if s.get("mins") is not None and s["mins"] <= 1:
             lines.append("🚶 目的地就在这一站旁边。" if zh else "🚶 The place is right by this stop.")
         elif s.get("mins") is not None:
-            lines.append(f"🚶 出站后往{way}方向步行约 {s['mins']} 分钟。" if zh
+            lines.append(f"🚶 下车后往{way}方向步行约 {s['mins']} 分钟。" if zh
                          else f"🚶 From there it's about a {s['mins']} min walk, heading {way}.")
         else:
-            lines.append(f"🚶 出站后往{way}方向走。" if zh else f"🚶 From there, head {way}.")
+            lines.append(f"🚶 下车后往{way}方向走。" if zh else f"🚶 From there, head {way}.")
     else:
         lines.append("这附近没查到车站，到了市中心告诉我，我直接揭晓。" if zh
                      else "I couldn't find a station nearby; tell me when you're in the area and I'll reveal it.")
@@ -1520,7 +1522,7 @@ def surprise_card(s: dict, lang: str) -> tuple[str, dict]:
                          "value": "目的地就在这一站旁边" if zh else "The place is right by this stop"})
         elif s.get("mins") is not None:
             kids.append({"type": "text", "style": "body",
-                         "value": f"出站后往{way}方向步行约 {s['mins']} 分钟" if zh
+                         "value": f"下车后往{way}方向步行约 {s['mins']} 分钟" if zh
                          else f"Then about a {s['mins']} min walk, heading {way}"})
     kids.append({"type": "button", "label": "我到了，打开" if zh else "I'm here, open it", "primary": True,
                  "action": {"selection": {"action": "pi_arrived"}}})
