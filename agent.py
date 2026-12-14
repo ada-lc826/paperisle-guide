@@ -738,6 +738,31 @@ def grounded(stop: dict, source: str) -> bool:
     return not words or any(w in quote for w in words)
 
 
+PLACE_NAME = re.compile(r"\b((?:St\.? )?(?:[A-Z][a-z']+ ){1,3}(?:Street|Road|Square|Park|Gardens|Bridge|Gate|Lane|Place|Row|Terrace|"
+                        r"Hill|Abbey|Cathedral|Station|Palace|Embankment|Market|Theatre|Mews|Circus|Ben|Tower|Hall))\b")
+
+
+def code_places(book_text: str, city: str, lang: str) -> list[dict]:
+    """Place names found by code in the book's own article ('Bond Street', 'Big Ben'), each with the sentence it
+    appears in as its quote. Used when the model proposes too few stops: grounded by construction."""
+    out, seen = [], set()
+    for sent in re.split(r"(?<=[.!?])\s+", book_text):
+        for m in PLACE_NAME.finditer(sent):
+            # A capital at the start of a sentence is not part of the name ("As Big Ben towers over…").
+            name = re.sub(r"^((The|A|An|As|In|On|At|When|While|Then|And|But|From|Of|To|Near|Like|Her|His|Their) )+", "",
+                          m.group(1).strip())
+            if len(name.split()) < 2 or name.lower() in seen or name.startswith("Project "):
+                continue
+            seen.add(name.lower())
+            words = sent.split()
+            i = next((k for k, w in enumerate(words) if name.split()[-1] in w), 0)
+            quote = " ".join(words[max(0, i - 6): i + 4])  # up to ten words around the name, copied as written
+            out.append({"name": name, "query": f"{name}, {city}", "kind": "landmark", "quote": quote,
+                        "link": (f"维基百科书目条目里提到了这里：“{quote}”" if lang == "zh"
+                                 else f"Named in the Wikipedia article on the book: “{quote}”")})
+    return out[:4]
+
+
 def book_meta(title: str) -> dict | None:
     """Check the book against Open Library (free, no key): real title, author, first year."""
     try:
@@ -886,6 +911,14 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
         proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
     src = _norm(source)
     TRACE.append(f"book: model proposed {len(proposed)} stop(s): " + ", ".join(repr(s.get("query")) for s in proposed))
+    if len(proposed) < 2 and len(got) > 1 and got[1][1]:
+        # Still too few: add the place names code finds in the book's own article (the model returned nothing for
+        # Mrs Dalloway about half the time, though the article names Bond Street and Big Ben).
+        have = " ".join(str(s.get("query", "")).lower() for s in proposed)
+        extra = [s for s in code_places(got[1][1], data.get("city") or location or "", lang) if s["name"].lower() not in have]
+        if extra:
+            TRACE.append("book: added from the article by code: " + ", ".join(repr(s["name"]) for s in extra))
+            proposed += extra[: 5 - len(proposed)]
     wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
     TRACE.extend(f"book: dropped {s.get('query')!r} (quote not in source)" for s in proposed if s not in wanted)
     if not wanted:

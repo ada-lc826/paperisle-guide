@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9 — 14 Dec 2026:** when the model still proposes fewer than two stops for a book walk, code adds the place
+  names it finds in the book's own Wikipedia article ("Bond Street", "Big Ben"), each quoting the words around it,
+  so they pass the same quote check. Mrs Dalloway had come back with nothing about half the time.
 - **v0.8.9 — 14 Dec 2026:** a street that text search only finds businesses on (Hyde Park Gate) is looked up with
   Google's Geocoding API, which returns the street itself; if Geocoding is not enabled for the key, the log says so
   and the stop is left out as before. Stops named like a street show a street address ("New Bond Street, London
