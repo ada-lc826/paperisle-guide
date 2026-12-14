@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.8 — 14 Dec 2026:** from the v0.8.7 test run. A query that names a venue (a pub, museum, theatre, church…)
+  asks for that venue, so the business-filter for streets no longer removes the Sherlock Holmes pub. A stop found
+  by house number is called by that address ("221B Baker Street", not "Plaque: Sherlock Holmes"); a street shows
+  a street address instead of Google's house-like one. A stop left out as businesses-only is logged once.
 - **v0.8.7 — 14 Dec 2026:** from the v0.8.6 test run. A street, square or park in a book walk now resolves only to
   the street, square or park itself, a landmark with no opening hours (a blue plaque), or the station named after
   it; anything with opening hours is a business and is left out (Hyde Park Gate had become the Dutch embassy, York

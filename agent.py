@@ -723,11 +723,15 @@ def book_meta(title: str) -> dict | None:
 
 
 STREET_WORDS = re.compile(r"\b(street|st|road|rd|lane|square|avenue|row|park|gardens?|bridge|court|place|mews|quay|gate|terrace|crescent|hill|close|way|green|yard|walk|embankment|gardens)\b", re.I)
+# A query that names a venue ("The Sherlock Holmes pub, Northumberland Street") asks for that venue, so the
+# business is the answer even though a street is named.
+VENUE_WORDS = re.compile(r"\b(shop|store|market|pub|inn|tavern|bar|caf[eé]|restaurant|hotel|museum|gallery|theatre|theater|"
+                         r"cinema|library|bookshop|bookstore|church|cathedral|abbey|chapel|school|college|hospital|club)\b", re.I)
 
 
 def find_place(query: str, centre: dict | None = None) -> dict | None:
     body = {"textQuery": query, "languageCode": "en", "pageSize": 6}
-    street_like = bool(STREET_WORDS.search(query)) and not re.search(r"shop|store|market", query, re.I)
+    street_like = bool(STREET_WORDS.search(query)) and not VENUE_WORDS.search(query)
     if centre and street_like:
         # Street names repeat across a big city, and the famous one is not always the one Google calls by that
         # exact name (Mayfair's is "New/Old Bond Street", so "Bond Street" matched Chiswick twice). So a street,
@@ -787,7 +791,13 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
         if street_like:
             near.sort(key=lambda c: metres(centre, c))
         cands = near
-    return cands[0] if cands else None
+    best = cands[0] if cands else None
+    if best and street_like:
+        if num and at:  # call it by the address asked for, not Google's label ("Plaque: Sherlock Holmes")
+            best["name"] = re.sub(r",.*", "", query).strip()
+        elif "route" in best.get("types", ""):  # a street's own address can read like a house ("37 Conduit St")
+            best["address"] = ", ".join([best["name"]] + best["address"].split(", ")[-2:])
+    return best
 
 
 def bookshop_near(stop: dict, taken: set) -> dict | None:
@@ -845,7 +855,8 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
         return None
     # 4. Every place must also exist on Google Maps.
     found = pmap(lambda s: find_place(str(s["query"]), centre), wanted)
-    TRACE.extend(f"book: dropped {s.get('query')!r} (not on the map)" for s, f in zip(wanted, found) if not f)
+    TRACE.extend(f"book: dropped {s.get('query')!r} (not on the map)" for s, f in zip(wanted, found)
+                 if not f and not any(f"{str(s.get('query'))!r} matched only" in t for t in TRACE))
     stops = []
     for s, f in zip(wanted, found):
         # Same name, or the same spot under another name (221B Baker St and the museum at 221B), counts once.
