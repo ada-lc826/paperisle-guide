@@ -82,6 +82,12 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.7 — 14 Dec 2026:** from the v0.8.6 test run. A street, square or park in a book walk now resolves only to
+  the street, square or park itself, a landmark with no opening hours (a blue plaque), or the station named after
+  it; anything with opening hours is a business and is left out (Hyde Park Gate had become the Dutch embassy, York
+  Mews a shop in Waterloo, New Bond Street an office). A house number in the query ("221B Baker Street") takes what
+  is at that address. The walkability check now anchors on the stop the model named first, so one stray match can
+  no longer push 221B Baker Street out of a Sherlock Holmes walk.
 - **v0.8.6 — 14 Dec 2026:** when the model proposes no stops for a book walk it is asked once more, with a nudge to
   list every named place (Mrs Dalloway had been refused after an empty answer). The log now also records a stop
   left out as the same place as one already in the walk (the Sherlock Holmes Museum at 221B).

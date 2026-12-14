@@ -753,24 +753,32 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
     # A street, square or park must not resolve to a shop that merely has the street in its name
     # ("Bond Street" once became a fashion store on New Bond Street).
     if street_like:
-        shops = {"store", "clothing_store", "shoe_store", "jewelry_store", "department_store", "shopping_mall",
-                 "restaurant", "cafe", "bar", "lodging", "hotel"}
-        clean = [p for p in (clean or places) if not (set(p.get("types") or []) & shops)] or clean
-        # Prefer an actual street, square or park. A business that merely carries the name ("The Old Bond
-        # Street", on the 5th floor of a Great Portland Street office) is never the answer.
-        geo = {"route", "park", "plaza", "neighborhood", "sublocality", "natural_feature", "tourist_attraction",
-               "historical_landmark", "point_of_interest_landmark"}
-        real = [p for p in (clean or places) if set(p.get("types") or []) & geo]
-        # Next best is the station named after the street: Google lists Mayfair's street only as New and
-        # Old Bond Street, but its "Bond Street" station stands at the top of it.
-        base = re.sub(r",.*", "", query).strip().lower()
-        named_station = [p for p in places if set(p.get("types") or []) & stations
-                         and p.get("displayName", {}).get("text", "").lower().startswith(base)]
-        office = re.compile(r"^(fl|floor|unit|suite|ste|level)\b|\b(fl|floor|suite|unit)\s*\d", re.I)
-        clean = real or named_station or [p for p in (clean or places)
-                                          if not office.search(p.get("formattedAddress", ""))]
-        if not clean:
-            return None
+        # A street, square or park must resolve to the street, square or park itself, never to a business
+        # that sits on it or carries its name: "Hyde Park Gate" became the Dutch embassy at No. 38, "York Mews"
+        # a shop called "Mews" in Waterloo, "New Bond Street" an office on Conduit Street.
+        # 1. A house number in the query ("221B Baker Street") asks for that address: take what is there.
+        num = re.match(r"\s*(\d+[a-z]?)\b", query, re.I)
+        if num:
+            at = [p for p in places if re.match(rf"\s*{re.escape(num.group(1))}\b", p.get("formattedAddress", ""), re.I)]
+            if at:
+                clean = at
+        if not num or not at:
+            # 2. Otherwise only a street, park or square, or a landmark with no opening hours (a blue plaque,
+            #    a monument). Anything with opening hours is a business, and a business is not a street.
+            places_geo = {"route", "park", "plaza", "neighborhood", "sublocality", "natural_feature"}
+            landmark = {"tourist_attraction", "historical_landmark", "point_of_interest_landmark", "monument"}
+            real = [p for p in places if set(p.get("types") or []) & places_geo
+                    or (set(p.get("types") or []) & landmark and not p.get("currentOpeningHours")
+                        and not p.get("regularOpeningHours"))]
+            # 3. Next best is the station named after the street: Google lists Mayfair's street only as New and
+            #    Old Bond Street, but its "Bond Street" station stands at the top of it.
+            base = re.sub(r",.*", "", query).strip().lower()
+            named_station = [p for p in places if set(p.get("types") or []) & stations
+                             and p.get("displayName", {}).get("text", "").lower().startswith(base)]
+            clean = real or named_station
+            if not clean:
+                TRACE.append(f"book: {query!r} matched only businesses on Google, left out")
+                return None
     cands = [c for c in (to_candidate(p) for p in (clean or places)) if c["name"] and c["lat"] is not None]
     if centre and cands:
         near = [c for c in cands if metres(centre, c) <= 12000] or cands
@@ -849,11 +857,12 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
             TRACE.append(f"book: dropped {s.get('query')!r} (same place as a stop already in the walk: {f['name']!r})")
     # A walk has to be walkable: a stop far from all the others is most likely the wrong place of that name
     # (York Mews in Kentish Town instead of the one by Baker Street). Keep the stops around the best anchor:
-    # the one with most others within 2.5 km, and on a tie the one nearest the city centre.
+    # the one with most others within 2.5 km, and on a tie the one the model named first.
     if len(stops) >= 2:
         def score(s):
-            return (-sum(1 for x in stops if x is not s and metres(s, x) <= 2500),
-                    metres(centre, s) if centre else 0)
+            # Most neighbours wins. On a tie, the stop the model named first: it lists the places where the
+            # story happens first (a stray match such as a "Mews" shop in Waterloo must not become the anchor).
+            return (-sum(1 for x in stops if x is not s and metres(s, x) <= 2500), stops.index(s))
         anchor = min(stops, key=score)
         TRACE.extend(f"book: dropped {s['name']!r} ({metres(anchor, s):.0f} m from {anchor['name']!r})"
                      for s in stops if s is not anchor and metres(anchor, s) > 3000)
