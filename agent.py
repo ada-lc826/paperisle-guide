@@ -413,13 +413,13 @@ def drop_open_claim(why: str) -> str:
     return " ".join(out).strip()
 
 
-KIND_WORDS = (("book",), ("librar", "图书馆"), ("café", "cafe", "coffee", "tea house", "咖啡"), ("park", "garden", "公园"))
+KIND_WORDS = (("librar", "图书馆", "圖書館"), ("book", "书店", "書店"), ("café", "cafe", "coffee", "tea house", "咖啡"), ("park", "garden", "公园"))
 
 
 def kind_of(c: dict) -> str:
     """Rough kind from Google's type label: book, library, cafe, park, or '' (anything else)."""
     t = (c.get("type") or "").lower()
-    for k, words in zip(("book", "library", "cafe", "park"), KIND_WORDS):
+    for k, words in zip(("library", "book", "cafe", "park"), KIND_WORDS):
         if any(w in t for w in words):
             return k
     return ""
