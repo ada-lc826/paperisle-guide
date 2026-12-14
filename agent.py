@@ -413,6 +413,18 @@ def drop_open_claim(why: str) -> str:
     return " ".join(out).strip()
 
 
+KIND_WORDS = (("book",), ("librar", "图书馆"), ("café", "cafe", "coffee", "tea house", "咖啡"), ("park", "garden", "公园"))
+
+
+def kind_of(c: dict) -> str:
+    """Rough kind from Google's type label: book, library, cafe, park, or '' (anything else)."""
+    t = (c.get("type") or "").lower()
+    for k, words in zip(("book", "library", "cafe", "park"), KIND_WORDS):
+        if any(w in t for w in words):
+            return k
+    return ""
+
+
 def code_why(c: dict, zh: bool) -> str:
     """A reason made only from facts, for when the model gave none."""
     said = [REVIEW_SIGNALS[s][2 if zh else 1] for s in c.get("signals", []) if s != "noisy"]
@@ -530,7 +542,9 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
     # reason made only from its own facts, so the user has a choice and the walk button means something.
     if len(picks) == 1 and len(cands) >= 2:
         zh = plan["lang"] == "zh"
-        rest = [c for c in cands if c["name"] != picks[0]["name"] and code_why(c, zh)]
+        # Same kind as the model's pick: someone who asked for a bookshop should not get a restaurant as the extra.
+        rest = [c for c in cands if c["name"] != picks[0]["name"] and code_why(c, zh)
+                and kind_of(c) and kind_of(c) == kind_of(picks[0])]
         if rest:
             picks.append(dict(rest[0], why=code_why(rest[0], zh)))
     if not picks:  # model unavailable: open + well-reviewed first, honest default text
@@ -1307,14 +1321,21 @@ def nearest_station(place: dict) -> dict | None:
         if loc.get("latitude") is None:
             continue
         found.append({"name": p.get("displayName", {}).get("text", ""), "lat": loc["latitude"],
-                      "lng": loc["longitude"], "rail": any(t in RAIL_TYPES for t in p.get("types", []))})
-    rail = [s for s in found if s["rail"] and s["name"]]
-    return (rail or [s for s in found if s["name"]] or [None])[0]
+                      "lng": loc["longitude"], "rail": any(t in RAIL_TYPES for t in p.get("types", [])),
+                      "bus": any(t in ("bus_stop", "bus_station") for t in p.get("types", []))})
+    # A business can carry a transit type ("Masabi Ltd", a ticketing company): skip company names, and prefer
+    # places Google marks as a bus stop or station over the bare "transit_station" type.
+    found = [s for s in found if s["name"] and not re.search(r"\b(ltd|limited|inc|llp|plc|gmbh|company|co\.)\b", s["name"], re.I)]
+    rail = [s for s in found if s["rail"]]
+    bus = [s for s in found if s["bus"]]
+    return (rail or bus or found or [None])[0]
 
 
 def build_surprise(location: str, lang: str, exclude: list | None = None) -> dict | None:
     cands = search_places({"queries": ["independent bookshop", "second-hand bookshop", "independent coffee shop"],
                            "location": location, "free": False})
+    # Only places Google itself calls a bookshop, library or café (a "consultant" office had slipped in).
+    cands = [c for c in cands if kind_of(c) in ("book", "library", "cafe")]
     good = [c for c in cands if c.get("lat") is not None and c.get("open_now") is not False
             and (c.get("rating") or 0) >= 4.2]
     pool = [c for c in good if c.get("open_now")] or good or [c for c in cands if c.get("lat") is not None]

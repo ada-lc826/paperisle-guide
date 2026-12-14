@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.4 — 14 Dec 2026:** surprise routes only draw places Google itself calls a bookshop, library or café (an office
+  listed as "consultant" had slipped in, and the teaser described it). The stop to start from skips company names
+  ("Masabi Ltd" carried a transit type) and prefers real bus stops. When the model picks one place and code adds a
+  second, the second is the same kind, so a bookshop request no longer gets a restaurant.
 - **v0.9.3 — 14 Dec 2026:** "Yard" no longer counts as a street word, so Scotland Yard is looked up as a place instead
   of being refused as "businesses only". Code skips place names that are part of a story title ("The Problem of
   Thor Bridge"). Mrs Dalloway now comes back the same twice running: Big Ben, New Bond Street, a bookshop.
