@@ -155,6 +155,8 @@ mention groups or big tables, libraries, larger cafés) over tiny shops, and say
 If a pick's reviews mention a no-laptop rule or a time limit, say that plainly in its why.
 If EVENTS is true the user wants readings, book clubs or talks: prefer places whose reviews mention events.
 You cannot see any event calendar: never name a specific event, date or time, only what reviews say happens there.
+If EVENTS is true and a pick's line says nothing about events, say so in its why ("reviews don't mention events") instead of
+stretching other facts to sound like events.
 Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not list the place names>",
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
@@ -300,8 +302,30 @@ NOT_OWN_SITE = re.compile(r"zhihu\.com|baidu\.com|dianping\.com|meituan\.com|tri
                           r"google\.|timeout\.com|foursquare\.com|mafengwo\.|xiaohongshu\.com", re.I)
 
 
-def own_site(url: str) -> str:
-    return "" if not url or NOT_OWN_SITE.search(url) else url
+TRACE: list[str] = []  # notes for the Agentverse log, written by the pipeline, printed after each answer
+GENERIC = {"book", "books", "bookshop", "bookstore", "shop", "store", "the", "and", "cafe", "coffee", "library",
+           "london", "paris", "tokyo", "new", "york", "city", "house", "company", "ltd"}
+
+
+def own_site(url: str, name: str = "") -> str:
+    """Only a site that is plainly the place's own. Google often lists a portal or an article for small shops
+    (a Zhihu question, a news site's book channel, a science-site article for three Beijing bookshops), so the
+    web address has to carry the place's name: a word of it, or its initials (welbooks for West End Lane Books).
+    A name with no Latin letters cannot be checked this way, so no link is given."""
+    if not url or NOT_OWN_SITE.search(url):
+        return ""
+    m = re.match(r"https?://([^/?#]+)(/[^?#]*)?", url, re.I)
+    if not m:
+        return ""
+    host, path = m.group(1).lower(), (m.group(2) or "").lower()
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower().replace("'", ""))]
+    keys = [w for w in words if len(w) >= 4 and w not in GENERIC]
+    initials = "".join(w[0] for w in words)[:3]
+    social = re.search(r"(instagram|facebook|linktr)\.", host)
+    where = path if social else host
+    if any(k in where for k in keys) or (len(initials) == 3 and initials in re.sub(r"^www\.", "", host)):
+        return url
+    return ""
 
 
 def drop_open_claim(why: str) -> str:
@@ -349,7 +373,7 @@ def to_candidate(p: dict) -> dict:
         "periods": (p.get("regularOpeningHours") or {}).get("periods"),
         "utc_offset": p.get("utcOffsetMinutes"),
         "photo_ref": ((p.get("photos") or [{}])[0]).get("name", ""),
-        "website": own_site(p.get("websiteUri", "")),
+        "website": own_site(p.get("websiteUri", ""), p.get("displayName", {}).get("text", "")),
         "types": types,
     }
 
@@ -800,10 +824,12 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
     src = _norm(source)
     wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
+    TRACE.extend(f"book: dropped {s.get('query')!r} (quote not in source)" for s in proposed if s not in wanted)
     if not wanted:
         return None
     # 4. Every place must also exist on Google Maps.
     found = pmap(lambda s: find_place(str(s["query"]), centre), wanted)
+    TRACE.extend(f"book: dropped {s.get('query')!r} (not on the map)" for s, f in zip(wanted, found) if not f)
     stops = []
     for s, f in zip(wanted, found):
         # Same name, or the same spot under another name (221B Baker St and the museum at 221B), counts once.
@@ -819,6 +845,8 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
             return (-sum(1 for x in stops if x is not s and metres(s, x) <= 2500),
                     metres(centre, s) if centre else 0)
         anchor = min(stops, key=score)
+        TRACE.extend(f"book: dropped {s['name']!r} ({metres(anchor, s):.0f} m from {anchor['name']!r})"
+                     for s in stops if s is not anchor and metres(anchor, s) > 3000)
         stops = [s for s in stops if s is anchor or metres(anchor, s) <= 3000]
     if not stops:
         return None
@@ -1611,6 +1639,8 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
         reply = ("出了点问题，请稍后再试。" if is_chinese(text)
                  else "Something went wrong on my side. Please try again in a moment.")
     ctx.logger.info(f"answered in {time.time() - started:.1f}s: {text[:80]!r}")
+    while TRACE:  # why book-walk stops were left out, so a short walk can be explained from the logs
+        ctx.logger.info(TRACE.pop(0))
     tw = isinstance(state, dict) and state.get("tw")
     if tw:
         reply = to_trad(reply)

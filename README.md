@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.4 — 14 Dec 2026:** from the v0.8.3 test run. A website is shown only when its address carries the
+  place's name or initials (Google had listed a news portal and a science-site article for two Beijing bookshops);
+  names with no Latin letters get no link. Asked for events, a pick whose reviews say nothing about events now says
+  so. The log now records why each book-walk stop was left out (quote not in source, not on the map, too far).
 - **v0.8.3 — 13 Dec 2026:** from the v0.8.2 test run. A wrong "open now" is cut from a reason clause by clause, so
   the rest of the reason stays (it had shrunk to "Book store"); a reason left empty is rebuilt from review facts.
   When the model stops at one place, the next best candidate is added with a fact-only reason. "Gate", "Terrace",
