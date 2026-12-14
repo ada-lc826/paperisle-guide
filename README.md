@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.8.6 — 14 Dec 2026:** when the model proposes no stops for a book walk it is asked once more, with a nudge to
+  list every named place (Mrs Dalloway had been refused after an empty answer). The log now also records a stop
+  left out as the same place as one already in the walk (the Sherlock Holmes Museum at 221B).
 - **v0.8.5 — 14 Dec 2026:** the log also records which stops the model proposed for a book walk, so a short walk
   can be traced to the source (the Mrs Dalloway article names only Bond Street and Big Ben in London). A landmark
   the characters see or hear, such as a clock tower whose chimes mark the day, now counts as a stop.

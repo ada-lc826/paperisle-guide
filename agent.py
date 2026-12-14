@@ -823,6 +823,12 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
     user = f"LANG: {lang}\nCITY GIVEN: {location}\nBOOK: {title}\nAUTHOR: {author}\nREQUEST: {text}\nSOURCE:\n{source}"
     data = extract_json(asi1(BOOK_PROMPT, user, timeout=8)) or {}
     proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
+    if not proposed:  # the model sometimes returns nothing for a book it handled fine a minute earlier: ask once more
+        TRACE.append("book: model proposed 0 stops, asking once more")
+        user += ("\n\nNOTE: list every specific real place in SOURCE that the story or its title names, even if"
+                 " only one or two; landmarks the characters see or hear count.")
+        data = extract_json(asi1(BOOK_PROMPT, user, timeout=6)) or {}
+        proposed = [s for s in (data.get("stops") or []) if isinstance(s, dict) and s.get("query")][:5]
     src = _norm(source)
     TRACE.append(f"book: model proposed {len(proposed)} stop(s): " + ", ".join(repr(s.get("query")) for s in proposed))
     wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
@@ -839,6 +845,8 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
             f["kind"] = s.get("kind") if s.get("kind") in STAY_MIN else "other"
             f["link"] = str(s.get("link", "")).strip()
             stops.append(f)
+        elif f:
+            TRACE.append(f"book: dropped {s.get('query')!r} (same place as a stop already in the walk: {f['name']!r})")
     # A walk has to be walkable: a stop far from all the others is most likely the wrong place of that name
     # (York Mews in Kentish Town instead of the one by Baker Street). Keep the stops around the best anchor:
     # the one with most others within 2.5 km, and on a tie the one nearest the city centre.
