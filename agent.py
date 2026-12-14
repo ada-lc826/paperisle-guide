@@ -220,6 +220,30 @@ def street_lead(query: str) -> list[str]:
     return [w for w in lead if len(w) >= 3 and w not in ("the", "new", "old", "st.")]
 
 
+def _street_norm(s: str) -> str:
+    s = re.sub(r"[^a-z0-9 ]", " ", s.lower())
+    s = re.sub(r"\bst\b", "street", re.sub(r"\brd\b", "road", s))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def street_name_ok(query: str, name: str) -> bool:
+    """The result must carry the whole street name asked for: 'Hyde Park Gate' is not 'Hyde Park' or
+    'Victoria Gate', 'York Mews' is not 'York House'. 'Bond Street' is in 'New Bond Street'."""
+    words, phrase, seen_street = _street_norm(re.sub(r",.*", "", query)).split(), [], False
+    for w in words:
+        if STREET_WORDS.fullmatch(w):
+            phrase.append(w)
+            seen_street = True
+        elif seen_street:
+            break
+        else:
+            phrase.append(w)
+    phrase = [w for w in phrase if w != "the"]
+    if len(phrase) < 2:
+        return all(w in name.lower() for w in street_lead(query))
+    return " ".join(phrase) in _street_norm(name)
+
+
 def geocode_street(query: str, centre: dict | None) -> dict | None:
     """The street itself, from the Geocoding API ('Hyde Park Gate' had only businesses in text search).
     The key goes in the request to Google only. If Geocoding is not enabled for the key, this returns None."""
@@ -243,7 +267,7 @@ def geocode_street(query: str, centre: dict | None) -> dict | None:
             continue
         loc = res["geometry"]["location"]
         name = next((c["long_name"] for c in res.get("address_components") or [] if "route" in c.get("types", [])), "")
-        if (name and all(w in name.lower() for w in street_lead(query))
+        if (name and street_name_ok(query, name)
                 and (not centre or metres(centre, {"lat": loc["lat"], "lng": loc["lng"]}) <= 6000)):
             return {"name": name, "type": "Street", "address": res.get("formatted_address", name),
                     "lat": loc["lat"], "lng": loc["lng"], "types": "route", "signals": [], "open_now": None,
@@ -703,7 +727,8 @@ def wiki_text(query: str, chars: int, exact: str = "") -> tuple[str, str]:
 
 PLACE_CUE = re.compile(r"\b(Street|Square|Park|Road|Bridge|Station|Abbey|Gardens?|Lane|Avenue|Cathedral|Church|Museum|"
                        r"Hotel|Caf[eé]|Market|Palace|Tower|Hill|Quay|Embankment|Circus|Boulevard|Rue|Place|Plaza|"
-                       r"Temple|Library|Theatre|Cemetery|Harbou?r|Pier|District|Quarter)\b")
+                       r"Temple|Library|Theatre|Cemetery|Harbou?r|Pier|District|Quarter|Ben|Gate|Mews|Row|Terrace|Crescent|"
+                       r"Westminster|Whitehall|Piccadilly|Strand|Mayfair|Soho|Bloomsbury)\b")
 
 
 def place_passages(extract: str, chars: int) -> str:
@@ -851,7 +876,7 @@ def find_place(query: str, centre: dict | None = None) -> dict | None:
             # The name itself must match: the words before the street word ("Hyde" in "Hyde Park Gate") have to
             # be in the result's name ("Hyde Park Gate" had become Victoria Gate in Bayswater).
             lead = street_lead(query)
-            real = [p for p in real if all(w in p.get("displayName", {}).get("text", "").lower() for w in lead)]
+            real = [p for p in real if street_name_ok(query, p.get("displayName", {}).get("text", ""))]
             clean = real or named_station
             if not clean:
                 # Text search found only businesses on that street. Ask Google's geocoder for the street itself.
@@ -933,9 +958,10 @@ def build_book_route(text: str, lang: str, location: str, title: str, author: st
         # story places, quoted from the article, so they go through the same checks as the model's.
         have = " ".join(str(s.get("query", "")).lower() for s in proposed)
         extra = [s for s in code_places(got[1][1], data.get("city") or location or "", lang) if s["name"].lower() not in have]
+        extra = extra[: max(0, 5 - len(proposed))]
         if extra:
             TRACE.append("book: added from the article by code: " + ", ".join(repr(s["name"]) for s in extra))
-            proposed += extra[: 5 - len(proposed)]
+            proposed += extra
     wanted = [s for s in proposed if grounded(s, src)]  # 3. code checks every quote
     TRACE.extend(f"book: dropped {s.get('query')!r} (quote not in source)" for s in proposed if s not in wanted)
     if not wanted:

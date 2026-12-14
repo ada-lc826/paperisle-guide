@@ -82,6 +82,10 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.2 — 14 Dec 2026:** a street match must carry the whole street name, not just its first word ("Hyde Park
+  Gate" had become Hyde Park, "York Mews" York House at St James's Palace). Paragraphs that name Big Ben, a gate, a
+  mews or Westminster are now kept as source, so code can find Big Ben in the Mrs Dalloway article. The log lists only
+  the code-found places actually added.
 - **v0.9.1 — 14 Dec 2026:** the place names code finds in the book's article are now always offered, not only when the
   model gives fewer than two (it gave two for Mrs Dalloway, but never Big Ben). A street match must carry the
   street's own name ("Hyde" for Hyde Park Gate), so Victoria Gate in Bayswater can no longer stand in for it.
