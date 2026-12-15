@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.6 — 15 Dec 2026:** from @qingqing03052026's feedback: "make it a walk" with only one place no longer builds a
+  one-stop route (its map link had opened in North America). The agent says only one place fit, links that place,
+  and suggests a wider search or a surprise route. Added AGENTVERSE_README.md for the Agentverse profile.
 - **v0.9.5 — 14 Dec 2026:** surprise routes leave out places Google's own summary calls a chain; the Chinese walk line
   says "下车后" so it fits a bus stop as well as a station.
 - **v0.9.4 — 14 Dec 2026:** surprise routes only draw places Google itself calls a bookshop, library or café (an office

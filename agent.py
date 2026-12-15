@@ -638,6 +638,17 @@ def order_stops(stops: list[dict]) -> list[dict]:
 def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> str:
     zh = lang == "zh"
     route = order_stops([s for s in stops if s.get("lat") is not None])
+    if len(route) < 2:
+        # One place is not a walk (a tester got a one-stop "route" whose map link opened in North America).
+        if not route:
+            return ("还没有可以串成路线的地点。告诉我城市和街区，我先帮你找几家。" if zh else
+                    "There are no places to put in a walk yet. Tell me a city and neighbourhood and I'll find some first.")
+        s = route[0]
+        link = s.get("maps") or f"https://www.google.com/maps/search/?api=1&query={s['lat']},{s['lng']}"
+        return (f"这次附近只找到一家合适的：{s['name']}，一个地方串不成路线。\n地图：{link}\n\n"
+                "想要一条路线的话，换个说法再找一次（比如“附近安静的书店或咖啡馆”），或者说“惊喜路线”加城市名。" if zh else
+                f"Only one place fit this time ({s['name']}), and one place isn't a walk.\nMap: {link}\n\n"
+                "For a walk, ask again a little wider (\"quiet bookshops or cafés nearby\"), or say \"surprise route\" and a city.")
     lines = ["按这个顺序走，回头路最少：" if zh else "Here's the walk, ordered to avoid back-tracking:", ""]
     kids = []
     total = 0
