@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.7 — 15 Dec 2026:** a short English command in a Chinese chat ("make it a walk", "3pm") keeps the reply in
+  Chinese. A city district (Jing'an, Shibuya) now keeps picks within about 3.5 km when at least two fit; a Jing'an
+  request had come back with two Xuhui shops a 33-minute walk apart.
 - **v0.9.6 — 15 Dec 2026:** from @qingqing03052026's feedback: "make it a walk" with only one place no longer builds a
   one-stop route (its map link had opened in North America). The agent says only one place fit, links that place,
   and suggests a wider search or a surprise route. Added AGENTVERSE_README.md for the Agentverse profile.

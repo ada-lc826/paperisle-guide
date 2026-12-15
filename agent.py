@@ -478,8 +478,12 @@ def search_places(plan: dict) -> list[dict]:
                           google_post(PLACES_URL, {"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
                                       SEARCH_FIELDS) or {}), [(plan["location"], "geo")] + searches)
     area, results = got[0], got[1:]
-    local = bool(area) and not re.search(r"locality|administrative_area|country|postal_town|colloquial_area",
-                                         area.get("types", ""))
+    types = area.get("types", "") if area else ""
+    local = bool(area) and not re.search(r"locality|administrative_area|country|postal_town|colloquial_area", types)
+    # A city district (Jing'an, Shibuya) is wider than a neighbourhood but still a place to stay inside: a
+    # "Jing'an" request had come back with two Xuhui shops a 33-minute walk apart.
+    district = bool(area) and not local and re.search(r"sublocality|administrative_area_level_[23]", types) \
+        and not re.search(r"\blocality\b|administrative_area_level_1|country", types)
     for payload in results:
         for p in payload.get("places", []):
             name = p.get("displayName", {}).get("text", "")
@@ -493,6 +497,9 @@ def search_places(plan: dict) -> list[dict]:
         out = [c for c in out if re.search(r"book_store|library", c.get("types", ""))]
     if local and out:
         close = [c for c in out if c["lat"] is not None and metres(area, c) <= 1600]
+        out = close if len(close) >= 2 else out
+    elif district and out:
+        close = [c for c in out if c["lat"] is not None and metres(area, c) <= 3500]
         out = close if len(close) >= 2 else out
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
@@ -1657,6 +1664,10 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     tapped = any(k in text for k in CARD_TOKENS)
     text = card_command(text, state)
     lang = state.get("lang", "en") if tapped else ("zh" if is_chinese(text) else "en")
+    # A short English command in a Chinese conversation ("make it a walk", "3pm", "now") keeps the conversation's
+    # language: a tester got an English route card in the middle of a Chinese chat.
+    if lang == "en" and state.get("lang") == "zh" and len(text.split()) <= 5:
+        lang = "zh"
     state["lang"] = lang
     if not tapped:
         # Reply in Traditional Chinese to Traditional Chinese; short follow-ups ("我到了") keep the script.
