@@ -82,6 +82,7 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.12 — 16 Dec 2026:** the Merry Shipmas user count now falls back to sending inline when no worker thread is available (as the official snippet does), and logs the HTTP status of each ping (never the key or the sender).
 - **v0.9.11 — 16 Dec 2026:** the quietness check now catches any quiet wording ("for their quiet atmospheres"
   slipped past v0.9.10), and the rewritten sentence reads right for one pick.
 - **v0.9.10 — 16 Dec 2026:** the opening sentence no longer calls every pick quiet when a card says "busy or loud

@@ -1868,18 +1868,20 @@ def _post_ping(sender: str) -> None:
     try:
         digest = hmac.new(ingest_key.encode("utf-8"), f"{project_id}:fetch:{sender.strip()}".encode("utf-8"),
                           "sha256").hexdigest()
-        requests.post(endpoint, timeout=3, allow_redirects=False,
+        r = requests.post(endpoint, timeout=3, allow_redirects=False,
                       headers={"Content-Type": "application/json", "X-MS-Ingest-Key": ingest_key},
                       json={"project_id": project_id, "channel": "fetch", "hashed_person_id": f"u_{digest[:24]}"})
-    except Exception:
-        pass
+        # Status only, never the key or the sender: shows in the log with this reply.
+        TRACE.append(f"users ping: HTTP {r.status_code}")
+    except Exception as e:
+        TRACE.append(f"users ping failed: {type(e).__name__}")
 
 
 def track_shipmas_user(sender: str) -> None:
     try:
         asyncio.get_running_loop().run_in_executor(None, _post_ping, sender)
     except Exception:
-        pass
+        _post_ping(sender)  # no executor here: send it inline, as the official snippet does
 
 
 # ------------------------------------------------------------------ Chat Protocol
