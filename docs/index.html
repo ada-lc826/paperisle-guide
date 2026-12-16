@@ -248,7 +248,7 @@
     <div class="p float f3" aria-hidden="true"><small>Your walk · 2 stops</small><b>1. Brunswick Bookshop</b><span class="b i">↓ 4 min walk to the next stop</span><b>2. Judd Books</b></div>
     <div class="p float f4" aria-hidden="true"><small>Shibuya, Tokyo</small><b>Shibuya Central Library</b><span class="b i">★ 4.2</span><span class="b ok">Free entry</span></div>
 
-    <div class="kicker">ASI:One agent · Merry Shipmas 2026 · Fetch.ai track</div>
+    <div class="kicker">ASI:One agent · v0.9.11 · Merry Shipmas 2026 · Fetch.ai track</div>
     <h1>In the city, find an <em>island of paper.</em></h1>
     <p class="sub">One message finds a real, independent place to read, study or think, anywhere in the world: open right now, with what reviews say about plugs and noise, and a walk to get there.</p>
     <a class="ask" href="https://asi1.ai/ai/agent1qw90vu96c5kh8qpp9xzpcz9g3jsxgmrhg0cgsh5eu3ysymemy8t9w2g7k2s">
@@ -258,10 +258,10 @@
   </section>
 
   <section class="nums">
-    <div><b>15</b><span>versions shipped in two days, each one from a test run or a tester's note</span></div>
+    <div><b>40</b><span>versions shipped from 12 to 16 Dec, each one from a test run or a tester's note</span></div>
     <div><b>5</b><span>live sources: Google Places, Google Routes, Wikipedia, Open Library, ASI:One</span></div>
     <div><b>5</b><span>kinds of card you can tap: picks, walk, book walk, sealed route, reveal</span></div>
-    <div><b>2–7<small style="font-size:26px"> s</small></b><span>per reply in our test runs on 12 Dec 2026; a tap answers in under a second</span></div>
+    <div><b>2–7<small style="font-size:26px"> s</small></b><span>per reply in our test runs, 12–16 Dec 2026; a tap answers in under a second</span></div>
   </section>
 
   <section class="pad rise">
@@ -280,7 +280,7 @@
   <section class="pad rise" id="talk">
     <div class="head">
       <div><div class="kicker">The conversation</div><h2 style="margin-top:14px">Cards, not a <em>wall of text.</em></h2></div>
-      <p class="lede">One typed sentence, then three taps. Try the buttons: each one plays the agent's real reply from a test on 12 Dec 2026, redrawn here without the photos.</p>
+      <p class="lede">One typed sentence, then three taps. Try the buttons: each one plays the agent's real reply from a test on 12 Dec 2026, redrawn here without the photos. The first line is the one v0.9.11 writes for these cards on 16 Dec.</p>
     </div>
     <div class="talk">
       <ol class="steps" id="steps">
@@ -292,7 +292,7 @@
       <div class="chat" id="chat">
         <div class="hint">Interactive demo · tap a button on a card</div>
         <div class="msg me">A quiet independent bookshop near Bloomsbury, London</div>
-        <div class="msg bot">Brunswick Bookshop offers a peaceful environment for reading, while Judd Books provides a quiet atmosphere with plugs and wifi.</div>
+        <div class="msg bot">These fit what you asked for, though reviews of Brunswick Bookshop mention it gets busy or loud at times.</div>
         <div class="two">
           <div class="p"><b>Brunswick Bookshop</b><p>Reviews describe it as a well-organized, peaceful bookstore where you can spend time at your own pace.</p>
             <span class="b i">★ 4.6</span><span class="b ok">Open now</span>
@@ -345,10 +345,10 @@
     </div>
     <div class="rows">
       <div class="row"><i>01</i><b>Understands</b><span>Where you are, what you will do there, alone or with friends, free or not. The ASI:One model (asi1-mini) turns the sentence into a plan.</span></div>
-      <div class="row"><i>02</i><b>Searches live places</b><span>Google Places, worldwide. Chains are dropped in code.</span></div>
+      <div class="row"><i>02</i><b>Searches live places</b><span>Google Places, worldwide. Chains are dropped in code. A district you name stays that district, and the kind of place you ask for comes first.</span></div>
       <div class="row"><i>03</i><b>Reads the facts</b><span>Open now, today's hours, free entry, and what reviews say about laptops, plugs, noise and time limits, matched in code.</span></div>
-      <div class="row"><i>04</i><b>Picks two or three</b><span>The model chooses by number and writes one sentence on why each fits.</span></div>
-      <div class="row"><i>05</i><b>Makes it a walk</b><span>Real walking and public-transport times from Google Routes, and a timed plan from when you set off.</span></div>
+      <div class="row"><i>04</i><b>Picks two or three</b><span>The model chooses by number and writes one sentence on why each fits. Code then checks its words: nothing is called open or quiet unless the data says so, and a reason that argues against your request is dropped.</span></div>
+      <div class="row"><i>05</i><b>Makes it a walk</b><span>Real walking and public-transport times from Google Routes, and a timed plan from when you set off. A leg over 25 minutes gets a transit link.</span></div>
       <div class="row"><i>06</i><b>Checks the book</b><span>For literary walks, each link to the book must be a quote found in Wikipedia; each place is verified on Google Maps.</span></div>
       <div class="row"><i>07</i><b>Answers with cards</b><span>ASI:One interactive cards carry the photo, badges and buttons. A tap comes back to the agent as the next request.</span></div>
     </div>
