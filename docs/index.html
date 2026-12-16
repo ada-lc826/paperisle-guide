@@ -145,6 +145,8 @@
              transition:background .2s, color .2s; }
   .chips a:hover { background:var(--cream); color:var(--bg); }
   .end { text-align:center; padding:110px 34px; background:radial-gradient(50% 70% at 50% 100%, rgba(143,42,46,.6), transparent 70%); }
+  .film { display:block; width:100%; margin-top:28px; border-radius:22px; background:#000; aspect-ratio:16/9; box-shadow:0 30px 80px rgba(0,0,0,.45); border:1px solid var(--rule); }
+  .film-note { color:var(--soft); max-width:460px; margin:0; line-height:1.55; }
   .end h2 { font-size:clamp(44px, 7vw, 86px); }
   .end .ask { max-width:330px; padding-left:7px; justify-content:center; background:transparent; box-shadow:none; }
   footer { border-bottom:0; padding:28px 34px 44px; font-size:13px; color:var(--soft); line-height:1.8; }
@@ -262,6 +264,17 @@
     <div><b>5</b><span>live sources: Google Places, Google Routes, Wikipedia, Open Library, ASI:One</span></div>
     <div><b>5</b><span>kinds of card you can tap: picks, walk, book walk, sealed route, reveal</span></div>
     <div><b>2–7<small style="font-size:26px"> s</small></b><span>per reply in our test runs, 12–16 Dec 2026; a tap answers in under a second</span></div>
+  </section>
+
+  <section class="pad rise" id="film">
+    <div class="head">
+      <div><div class="kicker">The film</div><h2 style="margin-top:14px">Two minutes, <em>start to finish.</em></h2></div>
+      <p class="film-note">Built in code with Remotion. Every place, rating and opening time in it comes from the agent's real replies in our 16 Dec test runs; the music is synthesized in code. The shop front is a drawing, not a photo.</p>
+    </div>
+    <video class="film" controls preload="metadata" playsinline poster="film-poster.jpg">
+      <source src="film.mp4" type="video/mp4">
+      <a href="https://github.com/ada-lc826/paperisle-guide/blob/main/video/paperisle-guide-demo.mp4">Watch the film on GitHub</a>
+    </video>
   </section>
 
   <section class="pad rise">
