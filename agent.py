@@ -153,6 +153,8 @@ prefer quiet places; for "chat" quietness matters less.
 If GROUP is true the user is going with other people: prefer places with room to sit together (reviews that
 mention groups or big tables, libraries, larger cafés) over tiny shops, and say so in why when reviews support it.
 If a pick's reviews mention a no-laptop rule or a time limit, say that plainly in its why.
+Never pick a place whose own line goes against the request (noisy or cramped when the user wants to write, read or
+work; no laptops when they bring one): pick fewer instead. A why explains why a place fits, never why it does not.
 If EVENTS is true the user wants readings, book clubs or talks: prefer places whose reviews mention events.
 You cannot see any event calendar: never name a specific event, date or time, only what reviews say happens there.
 If EVENTS is true and a pick's line says nothing about events, say so in its why ("reviews don't mention events") instead of
@@ -442,13 +444,27 @@ def code_why(c: dict, zh: bool) -> str:
     return c.get("summary") or ""
 
 
+# Country names as Google writes them in Chinese, for cleaning Latin-script addresses (and nothing else: a
+# building name in Chinese at the end of an address must stay).
+CN_COUNTRIES = "英国|英國|美国|美國|日本|法国|法國|德国|德國|中国|中國|台湾|台灣|香港|新加坡|韩国|韓國|意大利|西班牙|加拿大|澳大利亚|澳大利亞|荷兰|荷蘭|爱尔兰|愛爾蘭"
+
+
+def clean_address(addr: str) -> str:
+    """A place found only by the Chinese-language search comes back as "72 Heath St, London NW3 1DN英国": in a
+    Latin-script address, drop the country name Google wrote in Chinese at either end."""
+    if re.search(r"[A-Za-z]{3}", addr):
+        addr = re.sub(rf"[,，\s]*(?:{CN_COUNTRIES})\s*$", "", addr)
+        addr = re.sub(rf"^(?:{CN_COUNTRIES})[,，\s]*(?=[A-Za-z0-9])", "", addr)
+    return addr.strip()
+
+
 def to_candidate(p: dict) -> dict:
     loc = p.get("location", {})
     types = " ".join(p.get("types", []))
     return {
         "name": p.get("displayName", {}).get("text", ""),
         "type": p.get("primaryTypeDisplayName", {}).get("text", ""),
-        "address": p.get("formattedAddress") or p.get("shortFormattedAddress", ""),
+        "address": clean_address(p.get("formattedAddress") or p.get("shortFormattedAddress", "")),
         "rating": p.get("rating"), "reviews": p.get("userRatingCount"),
         "summary": p.get("editorialSummary", {}).get("text", ""),
         "maps": p.get("googleMapsUri", "").split("&g_mp=")[0],  # drop Google's long tracking suffix
@@ -534,14 +550,16 @@ def search_places(plan: dict) -> list[dict]:
     keys = area_keys(plan["location"], area) if district else []
     for c in out:
         c["in_area"] = bool(keys) and in_area(c, keys)
-    if district and sum(c["in_area"] for c in out) >= 2:
-        out = [c for c in out if c["in_area"]]
-    # Asked for a café (or a library) by name: that kind first, and only that kind when two of them fit
-    # ("a quiet café in Hampstead" had come back with a library on top).
+    # Asked for a café, a library or a bookshop by name: that kind first, and only that kind when two of them fit
+    # ("a quiet café in Hampstead" had come back with a library on top; "a Jing'an bookshop" with a café).
+    # The kind counts for more than the district line: a bookshop just over it beats a café inside it.
     want = plan.get("want")
+    fits = (lambda c: kind_of(c) == want) if want else (lambda c: True)
+    if district and sum(1 for c in out if c["in_area"] and fits(c)) >= 2:
+        out = [c for c in out if c["in_area"]]
     if want:
-        same = [c for c in out if kind_of(c) == want]
-        out = same if len(same) >= 2 else same + [c for c in out if kind_of(c) != want]
+        same = [c for c in out if fits(c)]
+        out = same if len(same) >= 2 else same + [c for c in out if not fits(c)]
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
@@ -588,6 +606,13 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
         c["why"] = (drop_open_claim(why) if c.get("open_now") is not True else why) or code_why(c, plan["lang"] == "zh")
         if c["name"] not in [p["name"] for p in picks]:
             picks.append(c)
+    # A reason that argues against the place ("not suited to long writing sessions") means it should not be
+    # picked at all: a writer was once offered exactly that. Drop such picks unless nothing else is left.
+    against = re.compile(r"不适合|不太适合|不適合|不建议|not (?:suit|ideal|great|recommended|a good)|isn't (?:suit|ideal|great)", re.I)
+    kept = [p for p in picks if not against.search(p.get("why", ""))]
+    if kept and len(kept) < len(picks):
+        TRACE.append(f"pick: dropped {[p['name'] for p in picks if p not in kept]} (reason argued against the request)")
+        picks = kept
     # The model sometimes stops at one place when others fit as well. Add the next best candidate, with a
     # reason made only from its own facts, so the user has a choice and the walk button means something.
     if len(picks) == 1 and len(cands) >= 2:
@@ -1795,7 +1820,8 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
     library = re.search(r"librar|图书馆|圖書館", text, re.I)
     books = re.search(r"book|书店|書店", text, re.I)  # "a bookshop café" wants the bookshop, not any café
     plan["want"] = ("cafe" if cafe and not library and not books else
-                    "library" if library and not cafe and not books else "")
+                    "library" if library and not cafe and not books else
+                    "book" if books and not cafe and not library else "")
     cands = search_places(plan)
     if not cands:
         msg = ("这附近暂时没找到合适的独立空间，换个街区或类型试试？" if zh

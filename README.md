@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.9 — 16 Dec 2026:** asking for a bookshop puts bookshops first, even one just outside the named district
+  ahead of a café inside it; a pick whose reason argues against the request ("not suited to long writing") is
+  dropped; a Chinese country name at the end of a Latin-script address ("NW3 1DN英国") is removed.
 - **v0.9.8 — 16 Dec 2026:** a named district now biases the Google search towards it and prefers places whose
   address names it (3.5 km from Jing'an already reached Huangpu). Asking for a café puts cafés first; the laptop
   tip fits libraries; a walk with a leg over 25 min adds a public-transport link.
