@@ -82,6 +82,8 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.10 — 16 Dec 2026:** the opening sentence no longer calls every pick quiet when a card says "busy or loud
+  at times" (the model is told so, and code rewrites the sentence if it still does).
 - **v0.9.9 — 16 Dec 2026:** asking for a bookshop puts bookshops first, even one just outside the named district
   ahead of a café inside it; a pick whose reason argues against the request ("not suited to long writing") is
   dropped; a Chinese country name at the end of a Latin-script address ("NW3 1DN英国") is removed.

@@ -163,6 +163,8 @@ Reply ONLY with JSON: {"reply": "<one short sentence answering the user; do not 
 "picks": [{"n": <number>, "why": "<one sentence, 15-35 words (or 25-60 Chinese characters), why it fits,
 using only facts in its line>"}]}
 Only say a place is open if its line says "Open now".
+Only call all picks quiet (or say the same good thing of all of them) if every pick's line supports it; if a line says
+"busy or loud at times", do not call that place quiet.
 "Closed now" only means closed at this moment: never say a place is closed today or all day, and never guess
 why it is closed. If the best picks are outside the area the user named, say so plainly in reply.
 Only name the district or neighbourhood of a place if it is written in that place's address; never guess it.
@@ -366,6 +368,10 @@ def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
 
 # ------------------------------------------------------------------ search
 OPEN_CLAIM = re.compile(r"open (right )?now|currently open|are (both |all )?open|is open|营业中|正在营业|开着|開著|營業中", re.I)
+# A sentence that calls every pick quiet ("两者均安静", "both are quiet").
+QUIET_CLAIM = re.compile(r"(均|都|皆|两者|两家|兩者|兩家|both|all|each)[^。.;；!！]{0,10}(安静|安靜|清静|quiet|calm|peaceful)"
+                         r"|(安静|安靜|quiet|calm|peaceful)[^。.;；]{0,6}(均|都|both|all)"
+                         r"|\bare (?:\w+ ){0,2}(quiet|calm|peaceful)", re.I)
 # Sites Google sometimes lists for a shop that are not the shop's own (a Zhihu question was once given as
 # a Beijing bookshop's website).
 NOT_OWN_SITE = re.compile(r"zhihu\.com|baidu\.com|dianping\.com|meituan\.com|tripadvisor\.|yelp\.|wikipedia\.org|"
@@ -639,6 +645,13 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
                      else f"These fit what you asked for. Closed right now: {', '.join(shut)}; the cards show today's hours.")
         else:
             reply = "这几处符合你的要求，营业时间见卡片。" if zh else "These fit what you asked for; the cards show their hours."
+    # Same for quietness: "both are quiet" was once said while a card showed "busy or loud at times".
+    loud = [p["name"] for p in picks if "noisy" in (p.get("signals") or [])]
+    if loud and QUIET_CLAIM.search(reply):
+        zh = plan["lang"] == "zh"
+        TRACE.append(f"pick: reply said quiet, but reviews of {loud} mention noise")
+        reply = (f"这{'两' if len(picks) == 2 else '几'}处符合你的要求；不过{'、'.join(loud)}的评论提到有时人多或吵。" if zh
+                 else f"These fit what you asked for, though reviews of {', '.join(loud)} mention it gets busy or loud at times.")
     return reply, picks
 
 
