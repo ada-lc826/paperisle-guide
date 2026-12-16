@@ -231,7 +231,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Demo video
 
-[`video/paperisle-guide-demo.mp4`](video/paperisle-guide-demo.mp4) (3 min): a screen recording of the agent in ASI:One on 12 Dec 2026 — bookshops near Bloomsbury, make it a walk, a surprise route revealed on arrival, and free laptop-friendly places in Tokyo.
+[`video/paperisle-guide-demo.mp4`](video/paperisle-guide-demo.mp4) (2 min): a launch film built in code with Remotion, following the approach of [Leonxlnx/claude-launchvideo](https://github.com/Leonxlnx/claude-launchvideo) (MIT). Places, ratings and hours shown come from the agent's real replies in the 16 Dec test runs; the soundtrack is synthesized in code; the shop-front picture is a drawn illustration, not a photo.
+
+[`video/paperisle-guide-asi1-recording.mp4`](video/paperisle-guide-asi1-recording.mp4) (3 min): a screen recording of the agent in ASI:One on 12 Dec 2026 — bookshops near Bloomsbury, make it a walk, a surprise route revealed on arrival, and free laptop-friendly places in Tokyo.
 
 ## Promo video
 
