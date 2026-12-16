@@ -368,10 +368,10 @@ def review_snippets(place: dict, limit: int = 2, chars: int = 140) -> str:
 
 # ------------------------------------------------------------------ search
 OPEN_CLAIM = re.compile(r"open (right )?now|currently open|are (both |all )?open|is open|营业中|正在营业|开着|開著|營業中", re.I)
-# A sentence that calls every pick quiet ("两者均安静", "both are quiet").
-QUIET_CLAIM = re.compile(r"(均|都|皆|两者|两家|兩者|兩家|both|all|each)[^。.;；!！]{0,10}(安静|安靜|清静|quiet|calm|peaceful)"
-                         r"|(安静|安靜|quiet|calm|peaceful)[^。.;；]{0,6}(均|都|both|all)"
-                         r"|\bare (?:\w+ ){0,2}(quiet|calm|peaceful)", re.I)
+# Any word for quiet in the opening sentence. When a pick is tagged "busy or loud at times", the sentence must
+# also say so; patterns for "both are quiet" missed "for their quiet atmospheres", so any quiet word counts.
+QUIET_WORD = re.compile(r"安静|安靜|清静|宁静|寧靜|quiet|calm|peaceful|tranquil", re.I)
+NOISE_WORD = re.compile(r"吵|人多|热闹|熱鬧|busy|loud|noisy|crowded", re.I)
 # Sites Google sometimes lists for a shop that are not the shop's own (a Zhihu question was once given as
 # a Beijing bookshop's website).
 NOT_OWN_SITE = re.compile(r"zhihu\.com|baidu\.com|dianping\.com|meituan\.com|tripadvisor\.|yelp\.|wikipedia\.org|"
@@ -647,11 +647,11 @@ def pick(text: str, plan: dict, cands: list[dict]) -> tuple[str, list[dict]]:
             reply = "这几处符合你的要求，营业时间见卡片。" if zh else "These fit what you asked for; the cards show their hours."
     # Same for quietness: "both are quiet" was once said while a card showed "busy or loud at times".
     loud = [p["name"] for p in picks if "noisy" in (p.get("signals") or [])]
-    if loud and QUIET_CLAIM.search(reply):
+    if loud and QUIET_WORD.search(reply) and not NOISE_WORD.search(reply):
         zh = plan["lang"] == "zh"
         TRACE.append(f"pick: reply said quiet, but reviews of {loud} mention noise")
-        reply = (f"这{'两' if len(picks) == 2 else '几'}处符合你的要求；不过{'、'.join(loud)}的评论提到有时人多或吵。" if zh
-                 else f"These fit what you asked for, though reviews of {', '.join(loud)} mention it gets busy or loud at times.")
+        reply = (f"这{'家' if len(picks) == 1 else '两处' if len(picks) == 2 else '几处'}符合你的要求；不过{'、'.join(loud)}的评论提到有时人多或吵。" if zh
+                 else f"{'This fits' if len(picks) == 1 else 'These fit'} what you asked for, though reviews of {', '.join(loud)} mention it gets busy or loud at times.")
     return reply, picks
 
 

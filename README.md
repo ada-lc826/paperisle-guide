@@ -82,6 +82,8 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.11 — 16 Dec 2026:** the quietness check now catches any quiet wording ("for their quiet atmospheres"
+  slipped past v0.9.10), and the rewritten sentence reads right for one pick.
 - **v0.9.10 — 16 Dec 2026:** the opening sentence no longer calls every pick quiet when a card says "busy or loud
   at times" (the model is told so, and code rewrites the sentence if it still does).
 - **v0.9.9 — 16 Dec 2026:** asking for a bookshop puts bookshops first, even one just outside the named district
