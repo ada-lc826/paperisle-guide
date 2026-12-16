@@ -82,6 +82,9 @@ guide for Chinese cities. No code from it is reused.
 
 ## Changelog
 
+- **v0.9.8 — 16 Dec 2026:** a named district now biases the Google search towards it and prefers places whose
+  address names it (3.5 km from Jing'an already reached Huangpu). Asking for a café puts cafés first; the laptop
+  tip fits libraries; a walk with a leg over 25 min adds a public-transport link.
 - **v0.9.7 — 15 Dec 2026:** a short English command in a Chinese chat ("make it a walk", "3pm") keeps the reply in
   Chinese. A city district (Jing'an, Shibuya) now keeps picks within about 3.5 km when at least two fit; a Jing'an
   request had come back with two Xuhui shops a 33-minute walk apart.

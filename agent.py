@@ -425,6 +425,15 @@ def kind_of(c: dict) -> str:
     return ""
 
 
+def laptop_tip(picks: list[dict], zh: bool) -> str:
+    """The laptop reminder fits what was picked: a library is not a café (a tester got the café line under two libraries)."""
+    if picks and all(kind_of(p) == "library" for p in picks):
+        return ("带电脑的话：图书馆一般可以用电脑，但插座座位常常先到先得，有的馆要预约或限时，请以馆内规定为准。" if zh
+                else "Bringing a laptop: libraries usually allow them, but seats with plugs go first and some need booking.")
+    return ("带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
+            else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival.")
+
+
 def code_why(c: dict, zh: bool) -> str:
     """A reason made only from facts, for when the model gave none."""
     said = [REVIEW_SIGNALS[s][2 if zh else 1] for s in c.get("signals", []) if s != "noisy"]
@@ -467,23 +476,43 @@ def zh_query(q: str) -> str:
     return ""
 
 
+def area_keys(location: str, area: dict | None) -> list[str]:
+    """Ways a district's name shows up in an address: "jingan" for Jing'an / Jing An Qu, "静安" for 静安区."""
+    keys = set()
+    for s in (location.split(",")[0], (area or {}).get("name", "")):
+        k = re.sub(r"(district|ward|qu)$", "", re.sub(r"[^a-z]", "", s.lower()))
+        if len(k) >= 4:
+            keys.add(k)
+    keys.update(re.findall(r"([一-鿿]{2})新?[区區]", location))
+    return sorted(keys)
+
+
+def in_area(c: dict, keys: list[str]) -> bool:
+    addr = c.get("address", "")
+    flat = re.sub(r"[^a-z]", "", addr.lower())
+    return any((k in flat) if k.isascii() else (k in addr) for k in keys)
+
+
 def search_places(plan: dict) -> list[dict]:
     seen, out = set(), []
     searches = [(f"{q} in {plan['location']}", "en") for q in plan["queries"]]
     if plan.get("lang") == "zh":  # Chinese-language requests: also ask Google in Chinese, which finds more local shops
         searches += [(f"{plan['location']} {zh_query(q)}", "zh-CN") for q in plan["queries"] if zh_query(q)]
-    # The named area is looked up alongside the searches. When it is a neighbourhood rather than a whole city,
-    # picks must be within a short walk of it ("near Bloomsbury" once returned a shop by Leicester Square).
-    got = pmap(lambda s: (find_place(s[0]) if s[1] == "geo" else
-                          google_post(PLACES_URL, {"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
-                                      SEARCH_FIELDS) or {}), [(plan["location"], "geo")] + searches)
-    area, results = got[0], got[1:]
+    # The named area is looked up first. When it is a neighbourhood or a city district rather than a whole city,
+    # the searches lean towards it and picks must stay near it ("near Bloomsbury" once returned a shop by
+    # Leicester Square; "Jing'an" twice came back with shops in Huangpu and Xuhui).
+    area = find_place(plan["location"])
     types = area.get("types", "") if area else ""
     local = bool(area) and not re.search(r"locality|administrative_area|country|postal_town|colloquial_area", types)
-    # A city district (Jing'an, Shibuya) is wider than a neighbourhood but still a place to stay inside: a
-    # "Jing'an" request had come back with two Xuhui shops a 33-minute walk apart.
     district = bool(area) and not local and re.search(r"sublocality|administrative_area_level_[23]", types) \
         and not re.search(r"\blocality\b|administrative_area_level_1|country", types)
+    bias = None
+    if local or district:
+        bias = {"circle": {"center": {"latitude": area["lat"], "longitude": area["lng"]},
+                           "radius": 1500.0 if local else 2500.0}}
+    results = pmap(lambda s: google_post(PLACES_URL, dict({"textQuery": s[0], "languageCode": s[1], "pageSize": 12},
+                                                          **({"locationBias": bias} if bias else {})),
+                                         SEARCH_FIELDS) or {}, searches)
     for payload in results:
         for p in payload.get("places", []):
             name = p.get("displayName", {}).get("text", "")
@@ -501,6 +530,18 @@ def search_places(plan: dict) -> list[dict]:
     elif district and out:
         close = [c for c in out if c["lat"] is not None and metres(area, c) <= 3500]
         out = close if len(close) >= 2 else out
+    # Inside a named district means the address says so: 3.5 km from Jing'an's centre already reaches Huangpu.
+    keys = area_keys(plan["location"], area) if district else []
+    for c in out:
+        c["in_area"] = bool(keys) and in_area(c, keys)
+    if district and sum(c["in_area"] for c in out) >= 2:
+        out = [c for c in out if c["in_area"]]
+    # Asked for a café (or a library) by name: that kind first, and only that kind when two of them fit
+    # ("a quiet café in Hampstead" had come back with a library on top).
+    want = plan.get("want")
+    if want:
+        same = [c for c in out if kind_of(c) == want]
+        out = same if len(same) >= 2 else same + [c for c in out if kind_of(c) != want]
     if plan["free"]:
         free = [c for c in out if c["free_entry"]]
         out = free or out
@@ -509,7 +550,9 @@ def search_places(plan: dict) -> list[dict]:
     laptop, group, events = plan.get("purpose") == "laptop", bool(plan.get("group")), bool(plan.get("events"))
     # Asked for events: places whose reviews mention readings or book clubs come first, open or not,
     # since an event is usually in the evening or on another day.
-    out.sort(key=lambda c: (0 if events and "events" in c["signals"] else 1,
+    out.sort(key=lambda c: (0 if c.get("in_area") or not keys else 1,
+                            0 if not want or kind_of(c) == want else 1,
+                            0 if events and "events" in c["signals"] else 1,
                             0 if c["open_now"] else (1 if c["open_now"] is None else 2),
                             1 if laptop and {"no_laptop", "time_limit"} & set(c["signals"]) else 0,
                             0 if group and "group" in c["signals"] else 1))
@@ -609,8 +652,7 @@ def format_picks(reply: str, picks: list[dict], plan: dict) -> str:
             lines.append(f"   {p['maps']}")
         lines.append("")
     if plan["purpose"] == "laptop":
-        lines.append("带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
-                     else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival.")
+        lines.append(laptop_tip(picks, zh))
     lines += events_lines(picks, plan)
     lines.append("想把它们串成一段步行路线，就说「串成路线」。" if zh
                  else "Say \"make it a walk\" and I'll order them with real walking times.")
@@ -658,7 +700,7 @@ def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> s
                 "For a walk, ask again a little wider (\"quiet bookshops or cafés nearby\"), or say \"surprise route\" and a city.")
     lines = ["按这个顺序走，回头路最少：" if zh else "Here's the walk, ordered to avoid back-tracking:", ""]
     kids = []
-    total = 0
+    total = longest = 0
     for i, s in enumerate(route):
         hours = s.get("hours_zh" if zh else "hours_en")
         lines.append(f"{i + 1}. {s['name']} — {s['address']}" + (f"（{hours}）" if zh and hours else
@@ -669,6 +711,7 @@ def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> s
             mins = walk_minutes(s, route[i + 1])
             if mins is not None:
                 total += mins
+                longest = max(longest, mins)
                 nxt = route[i + 1]["name"]  # a tester read the old line as the time to reach this stop
                 lines.append(f"   🚶 步行约 {mins} 分钟到 {nxt}" if zh else f"   🚶 about {mins} min walk to {nxt}")
                 kids.append({"type": "badge", "variant": "info",
@@ -678,7 +721,17 @@ def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> s
     pts = "/".join(f"{s['lat']},{s['lng']}" for s in route)
     link = f"https://www.google.com/maps/dir/{pts}/data=!4m2!4m1!3e2"
     lines += ["", ("在 Google 地图里打开整条路线：" if zh else "Open the whole walk in Google Maps: ") + link]
+    # A 50-minute leg is a trek, not a stroll (a tester got two Shanghai shops 50 minutes apart): say so,
+    # and give the same stops by public transport.
+    far = ""
+    if longest > 25:
+        transit = f"https://www.google.com/maps/dir/{pts}/data=!4m2!4m1!3e3"
+        far = (f"有一段要走约 {longest} 分钟，嫌远可以坐公交或地铁：{transit}" if zh
+               else f"One leg is about {longest} min on foot. By bus or train instead: {transit}")
+        lines += ["", far]
     if card_out is not None and len(route) >= 2:
+        if far:
+            kids.append({"type": "text", "value": far, "style": "muted"})
         kids.append({"type": "button", "label": "再来一条惊喜路线" if zh else "Now surprise me", "primary": True,
                      "action": {"selection": {"action": "pi_surprise"}}})
         card_out.append(("custom", {"root": {
@@ -687,7 +740,8 @@ def format_walk(stops: list[dict], lang: str, card_out: list | None = None) -> s
                          else f"{len(route)} stops · about {total} min on foot"), "children": kids}}))
         # The card carries the stops; the text only needs the map link.
         return (f"排好了，{len(route)} 站，一共步行约 {total} 分钟。\n\n在 Google 地图里打开：{link}" if zh
-                else f"Here's your walk: {len(route)} stops, about {total} min on foot.\n\nOpen it in Google Maps: {link}")
+                else f"Here's your walk: {len(route)} stops, about {total} min on foot.\n\nOpen it in Google Maps: {link}") \
+            + (f"\n\n{far}" if far else "")
     return "\n".join(lines)
 
 
@@ -1584,8 +1638,7 @@ def compact_picks(reply: str, picks: list[dict], plan: dict) -> str:
             lines += ["", (f"注意：{p['name']} 的评论提到{'、'.join(warn)}。" if zh
                            else f"Heads-up: reviews of {p['name']} mention {' and '.join(warn)}.")]
     if plan["purpose"] == "laptop":
-        lines += ["", "带电脑的话：很多咖啡馆会限时或限制笔记本，插座和规定请以店内为准。" if zh
-                  else "Bringing a laptop: many cafés limit laptop time or seats, so check the house rules on arrival."]
+        lines += ["", laptop_tip(picks, zh)]
     return "\n".join(lines + events_lines(picks, plan))
 
 
@@ -1738,6 +1791,11 @@ def handle(text: str, state: dict | None) -> tuple[str, dict]:
         return (HELP_ZH if zh else HELP_EN), state
     if not plan["location"]:
         return ASK_WHERE[plan["lang"]], state
+    cafe = re.search(r"\bcaf[eé]s?\b|coffee|咖啡", text, re.I)
+    library = re.search(r"librar|图书馆|圖書館", text, re.I)
+    books = re.search(r"book|书店|書店", text, re.I)  # "a bookshop café" wants the bookshop, not any café
+    plan["want"] = ("cafe" if cafe and not library and not books else
+                    "library" if library and not cafe and not books else "")
     cands = search_places(plan)
     if not cands:
         msg = ("这附近暂时没找到合适的独立空间，换个街区或类型试试？" if zh
